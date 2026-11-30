@@ -201,7 +201,7 @@ export pure circuit freeze_key(account_id: Bytes<32>, order_id: Bytes<32>): Byte
 
 // The issuer's recovery account id (fixed; it is created by the constructor).
 export pure circuit recovery_account(): Bytes<32> {
-  return persistentHash<Vector<1, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/recovery/v1")]);
+  return persistentHash<Vector<1, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/recover/v1")]);
 }
 
 // ---- denylist (same functions as TravelRuleGate v12) ----
