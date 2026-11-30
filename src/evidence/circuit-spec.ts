@@ -48,7 +48,8 @@ export function contractSpec(repoRoot: string, name: string): ContractSpec {
   const interfaces = new Set([...src.matchAll(/^\s*contract\s+(\w+)\s*\{/gm)].map((m) => m[1]));
   const ledger = [...src.matchAll(/^\s*export\s+ledger\s+(\w+)\s*:\s*([^;]+);/gm)].map((m) => ({ name: m[1], type: m[2].trim() }));
   const linked = ledger.filter((l) => interfaces.has(l.type)).map((l) => ({ field: l.name, type: l.type }));
-  const witnesses = [...src.matchAll(/^\s*witness\s+(\w+)\s*\(\s*\)\s*:\s*([^;]+);/gm)].map((m) => ({ name: m[1], type: m[2].trim() }));
+  // Parameterized witnesses (e.g. sanctions_path(key)) count too: they are private inputs all the same.
+  const witnesses = [...src.matchAll(/^\s*witness\s+(\w+)\s*\(([^)]*)\)\s*:\s*([^;]+);/gm)].map((m) => ({ name: m[1], type: m[2].trim() ? `(${m[2].trim()}) => ${m[3].trim()}` : m[3].trim() }));
   const ctor = src.match(/^\s*constructor\s*\(([\s\S]*?)\)\s*\{/m);
   const keysDir = path.join(repoRoot, 'build', name, 'keys');
   const circuits: CircuitSpec[] = [];

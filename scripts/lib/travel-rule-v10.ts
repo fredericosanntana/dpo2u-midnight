@@ -40,7 +40,7 @@ export function readGateDeployment(root: string, network: string, fileOverride?:
   // --institution <id>: that institution's own gate (institutions.<id>.TravelRuleGate); the callees stay shared.
   const g = institution ? institutionGate(json, institution) : contracts[GATE];
   if (!g?.contractAddress) throw new Error(institution ? `institution ${institution} has no ${GATE} in ${file} (deploy-v9.ts --institution ${institution})` : `${GATE} not in ${file}`);
-  if (g.codeVersion !== codeVersionOf(GATE)) throw new Error(`${GATE} in ${file} is not the ${codeVersionOf(GATE)} layout (got ${g.codeVersion ?? 'none'}: v11 screens bare identifier hashes (LGPD), v10 has no in-circuit sanctions screening, older ones no PsavPassport/ComplianceRegistry link); redeploy with scripts/deploy-v9.ts`);
+  if (g.codeVersion !== codeVersionOf(GATE)) throw new Error(`${GATE} in ${file} is not the ${codeVersionOf(GATE)} layout (got ${g.codeVersion ?? 'none'}: v12 releases without the beneficiary VASP's acknowledgement of the Travel Rule payload, v11 screens bare identifier hashes (LGPD), v10 has no in-circuit sanctions screening, older ones no PsavPassport/ComplianceRegistry link); redeploy with scripts/deploy-v9.ts`);
   const links = {} as Record<CalleeName, string>;
   for (const n of CALLEES) {
     const a = g.links?.[n] ?? contracts[n]?.contractAddress;
@@ -164,23 +164,23 @@ export function grantStatus(L: any, grantId: Uint8Array, nowSec: number) {
 }
 
 // ── plan ──
-export const COMMANDS = ['attest-self', 'issue-passport', 'register-provider', 'revoke-provider', 'supersede-lists', 'evaluate', 'release', 'grant', 'approve', 'revoke', 'status'] as const;
+export const COMMANDS = ['attest-self', 'issue-passport', 'passport-ack-key', 'register-provider', 'revoke-provider', 'supersede-lists', 'attest-ack-key', 'evaluate', 'release', 'grant', 'approve', 'revoke', 'status'] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const CONTRACT_OF: Record<Command, string> = {
-  'attest-self': 'ComplianceRegistry', 'issue-passport': 'PsavPassport', 'register-provider': GATE, 'revoke-provider': GATE,
+  'attest-self': 'ComplianceRegistry', 'issue-passport': 'PsavPassport', 'passport-ack-key': 'PsavPassport', 'register-provider': GATE, 'revoke-provider': GATE, 'attest-ack-key': GATE,
   'supersede-lists': GATE, evaluate: GATE, release: GATE, grant: GATE, approve: GATE, revoke: GATE, status: GATE,
 };
 const CIRCUIT_OF: Record<Command, string> = {
-  'attest-self': 'attestCompliance', 'issue-passport': 'issuePassport', 'register-provider': 'registerSanctionsProvider', 'revoke-provider': 'revokeSanctionsProvider',
+  'attest-self': 'attestCompliance', 'issue-passport': 'issuePassport', 'passport-ack-key': 'setAckKey', 'attest-ack-key': 'setAttestedVaspAckKey', 'register-provider': 'registerSanctionsProvider', 'revoke-provider': 'revokeSanctionsProvider',
   'supersede-lists': 'setSanctionsMinIssuedAt', evaluate: 'evaluateTransfer', release: 'releaseTransfer', grant: 'grantDisclosure', approve: 'approveDisclosure', revoke: 'revokeDisclosure', status: '(ledger read: isGrantActive)',
 };
 const CROSS_OF: Partial<Record<Command, string>> = {
   evaluate: 'PsavPassport.isValid(beneficiary vasp_id) when the VASP is not in attested_vasps; signed sanctions list checked in-circuit',
-  release: 'ComplianceRegistry.hasAttestation(self_company_id) must be 1',
+  release: 'ComplianceRegistry.hasAttestation(self_company_id) must be 1; beneficiary VASP acknowledgement key from PsavPassport.ackKeyCommitOf (passport valid) or the owner-attested key; Schnorr signature checked in-circuit',
 };
 const KEY_OF: Record<Command, string> = {
-  'attest-self': 'owner', 'issue-passport': 'owner', 'register-provider': 'owner', 'revoke-provider': 'owner', 'supersede-lists': 'owner', evaluate: 'owner', release: 'owner', grant: 'owner',
+  'attest-self': 'owner', 'issue-passport': 'owner', 'passport-ack-key': 'owner (passport issuer)', 'attest-ack-key': 'owner', 'register-provider': 'owner', 'revoke-provider': 'owner', 'supersede-lists': 'owner', evaluate: 'owner', release: 'owner', grant: 'owner',
   approve: 'approver (own key, never the owner\'s)', revoke: 'owner', status: 'none (read only)',
 };
 

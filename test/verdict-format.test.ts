@@ -21,8 +21,10 @@ import * as Passport from '../build/PsavPassport/contract/index.js';
 import * as Registry from '../build/ComplianceRegistry/contract/index.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './helpers.js';
 import { signSanctionsList, providerPublicKey, SanctionsTree, keyedEntries, pepperCommitment } from '../scripts/lib/sanctions-list.js';
+import { newAckKey, signAck, ackWitness } from '../scripts/lib/transfer-ack.js';
 import { verdictFromLedger, verdictDigest, canonicalJson, checkVerdict, VERDICT_FORMAT } from '../scripts/lib/verdict.js';
 
+const ACK = newAckKey(); // fictitious beneficiary VASP acknowledgement key (v13)
 const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'vectors', 'verdict-v1.json');
 const b32 = (s: string) => { const x = Buffer.alloc(32); Buffer.from(s).copy(x, 0, 0, 32); return new Uint8Array(x); };
 const ZERO = new Uint8Array(32);
@@ -67,6 +69,8 @@ async function simulate() {
     transfer_amount: (x: any) => [x.privateState, x.privateState.amount], sanctions_path: (x: any, key: bigint) => [x.privateState, TREE.path(key)],
     owner_secret: (x: any) => [x.privateState, OWNER], approver_secret: (x: any) => [x.privateState, APPROVER],
     sanctions_list: (x: any) => [x.privateState, LIST], sanctions_pepper: (x: any) => [x.privateState, PEPPER],
+    // v13: the beneficiary VASP's signed acknowledgement of the payload envelope
+    transfer_ack: (x: any, tid: Uint8Array) => [x.privateState, ackWitness(signAck(Gate as any, ACK.sk, { transfer_id: Buffer.from(tid).toString('hex'), envelope_hash: 'e7'.repeat(32), originator_root: Buffer.from(x.ledger.originator_root.lookup(tid)).toString('hex') }))],
   } as any);
   // The signature itself is randomized (Schnorr nonce) but never enters the verdict: only root, provider, valid_until.
   const LIST = signSanctionsList(Gate as any, PROVIDER_SK, { provider_id: PROVIDER, list_root: LIST_ROOT, pepper_commit: pepperCommitment(PEPPER), issued_at: BigInt(T0 - 3600), valid_until: BigInt(T0 + 86_400) });
@@ -74,6 +78,7 @@ async function simulate() {
   const run = async (ps: any, f: (c: any) => Promise<any>) => { state = (await f(createCircuitContext({ circuitId: 't', contractAddress: GATE, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: ps, time: T0, parentBlockHash: SIM_BLOCK_HASH, crossContract: cross } as any))).context.callContext.currentQueryContext.state; };
   await run(CASES[0], (c) => g.circuits.registerSanctionsProvider(c, PROVIDER, providerPublicKey(PROVIDER_SK)));
   await run(CASES[0], (c) => g.circuits.attestVasp(c, ATTESTED));
+  await run(CASES[0], (c) => g.circuits.setAttestedVaspAckKey(c, ATTESTED, Gate.pureCircuits.ack_key_commitment(ACK.pk)));
   const out = [];
   for (const c of CASES) {
     const T = b32('transfer:' + c.name);
