@@ -73,6 +73,8 @@ const CONTRACTS: Record<string, (c: ArgCtx) => unknown[]> = {
       companyIdBytes(self), approverCommit(c.mod, c.net, c.secret),
     ];
   },
+  // approver_commit as for the gate: the same DPO/compliance key approves disclosures and orders.
+  LegalOrderRegistry: (c) => [approverCommit(c.mod, c.net, c.secret)],
   ConsentRegistry: () => [],
   DataSubjectRights: () => [],
   DataAuditLog: () => [],

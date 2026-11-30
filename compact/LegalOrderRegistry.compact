@@ -1,0 +1,135 @@
+/**
+ * LegalOrderRegistry (Midnight Network): court and administrative orders on chain (PRD item 4b).
+ *
+ * The off-chain flow (src/legal-orders/orders.ts) receives, validates and approves an order with
+ * signed, hash-chained entries. This contract is the public record other circuits check before they
+ * act on an order: freeze and clawback (PRD item 1) and supervisor mandates (item 3) call
+ * isActiveFor(order_id, kind, target) and refuse when it is false.
+ *
+ * On chain, per order: authority code (e.g. pad("BR-TJSP-1VC")), order_hash (HMAC of the document,
+ * keyed by the legal team: the document never reaches the chain), kind, validity window, status,
+ * and target keys persistentHash(order_id, target), where target is the identifier the consumer
+ * contract uses (a transfer id or an account commitment). No personal data: targets are already
+ * pseudonymous ids, hashed again with the order id so orders cannot be joined by target.
+ *
+ * Kinds: 1 information, 2 freeze, 3 clawback, 4 preservation.
+ * Status: 1 PENDING (registered by the owner), 2 ACTIVE (approved by the approver),
+ *         3 CLOSED (owner), 4 REJECTED (approver, from PENDING).
+ * Four eyes: the owner registers, the approver (a key apart: DPO or compliance) activates, and the
+ * approver's secret must not open owner_commit (same rule as TravelRuleGate.approveDisclosure).
+ * Targets are added only while PENDING, so an approved order cannot grow its scope.
+ */
+pragma language_version >= 0.21.0;
+import CompactStandardLibrary;
+
+witness owner_secret(): Bytes<32>;
+witness approver_secret(): Bytes<32>;
+export ledger owner_commit: Bytes<32>;
+export ledger approver_commit: Bytes<32>;
+
+export ledger order_authority: Map<Bytes<32>, Bytes<32>>;
+export ledger order_hash: Map<Bytes<32>, Bytes<32>>;
+export ledger order_kind: Map<Bytes<32>, Uint<8>>;
+export ledger order_valid_from: Map<Bytes<32>, Uint<64>>;
+export ledger order_valid_until: Map<Bytes<32>, Uint<64>>;
+export ledger order_status: Map<Bytes<32>, Uint<8>>;
+export ledger order_targets: Set<Bytes<32>>;
+export ledger total_orders: Counter;
+export ledger total_approved: Counter;
+
+constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>) {
+  assert(owner_commit_ != approver_commit_, "Approver must be a key apart from the owner");
+  owner_commit = disclose(owner_commit_);
+  approver_commit = disclose(approver_commit_);
+}
+
+export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "LegalOrderRegistry"), secret]);
+}
+
+export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+}
+
+export pure circuit target_key(order_id: Bytes<32>, target: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/legal-order-target/v1"), order_id, target]);
+}
+
+circuit assert_owner(): [] {
+  assert(owner_commitment(owner_secret()) == owner_commit, "Only the contract owner can do this");
+}
+
+circuit assert_approver(): [] {
+  assert(approver_commitment(approver_secret()) == approver_commit, "Only the order approver can do this");
+  assert(owner_commitment(approver_secret()) != owner_commit, "The owner key cannot approve an order");
+}
+
+export circuit registerOrder(
+  order_id: Bytes<32>,
+  authority_code: Bytes<32>,
+  order_hash_: Bytes<32>,
+  kind: Uint<8>,
+  valid_from: Uint<64>,
+  valid_until: Uint<64>
+): [] {
+  assert_owner();
+  assert(!order_status.member(disclose(order_id)), "Order already registered");
+  assert(authority_code != default<Bytes<32>>, "Authority code required");
+  assert(order_hash_ != default<Bytes<32>>, "Order hash required");
+  assert(kind >= 1 as Uint<8> && kind <= 4 as Uint<8>, "Kind must be 1 information, 2 freeze, 3 clawback or 4 preservation");
+  assert(valid_until > valid_from, "Validity window is empty");
+  assert(blockTimeLt(disclose(valid_until)), "Order already expired");
+  order_authority.insert(disclose(order_id), disclose(authority_code));
+  order_hash.insert(disclose(order_id), disclose(order_hash_));
+  order_kind.insert(disclose(order_id), disclose(kind));
+  order_valid_from.insert(disclose(order_id), disclose(valid_from));
+  order_valid_until.insert(disclose(order_id), disclose(valid_until));
+  order_status.insert(disclose(order_id), disclose(1 as Uint<8>));
+  total_orders.increment(1);
+}
+
+export circuit addTarget(order_id: Bytes<32>, target: Bytes<32>): [] {
+  assert_owner();
+  assert(order_status.member(disclose(order_id)), "Unknown order");
+  assert(order_status.lookup(disclose(order_id)) == 1, "Targets can be added only while the order is pending");
+  assert(target != default<Bytes<32>>, "Target required");
+  order_targets.insert(disclose(target_key(order_id, target)));
+}
+
+export circuit approveOrder(order_id: Bytes<32>): [] {
+  assert_approver();
+  assert(order_status.member(disclose(order_id)), "Unknown order");
+  assert(order_status.lookup(disclose(order_id)) == 1, "Only a pending order can be approved");
+  assert(blockTimeLt(order_valid_until.lookup(disclose(order_id))), "Order expired");
+  order_status.insert(disclose(order_id), disclose(2 as Uint<8>));
+  total_approved.increment(1);
+}
+
+export circuit rejectOrder(order_id: Bytes<32>): [] {
+  assert_approver();
+  assert(order_status.member(disclose(order_id)), "Unknown order");
+  assert(order_status.lookup(disclose(order_id)) == 1, "Only a pending order can be rejected");
+  order_status.insert(disclose(order_id), disclose(4 as Uint<8>));
+}
+
+export circuit closeOrder(order_id: Bytes<32>): [] {
+  assert_owner();
+  assert(order_status.member(disclose(order_id)), "Unknown order");
+  const s = order_status.lookup(disclose(order_id));
+  assert(s == 1 || s == 2, "Order already closed or rejected");
+  order_status.insert(disclose(order_id), disclose(3 as Uint<8>));
+}
+
+// ACTIVE, of this kind, inside its window at the block time, and naming this target.
+export circuit isActiveFor(order_id: Bytes<32>, kind: Uint<8>, target: Bytes<32>): Boolean {
+  return order_status.member(disclose(order_id))
+      && order_status.lookup(disclose(order_id)) == 2
+      && order_kind.lookup(disclose(order_id)) == disclose(kind)
+      && blockTimeGte(order_valid_from.lookup(disclose(order_id)))
+      && blockTimeLt(order_valid_until.lookup(disclose(order_id)))
+      && order_targets.member(disclose(target_key(order_id, target)));
+}
+
+export circuit statusOf(order_id: Bytes<32>): Uint<8> {
+  return order_status.member(disclose(order_id)) ? order_status.lookup(disclose(order_id)) : 0 as Uint<8>;
+}
