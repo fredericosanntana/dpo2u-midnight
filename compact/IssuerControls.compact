@@ -1,0 +1,617 @@
+/**
+ * IssuerControls (Midnight Network): the controls of a regulated issuer of a tokenized deposit or
+ * stablecoin register (PRD item 1). Production successor of compact/examples/ShieldedDepositIssuer.
+ *
+ * WHAT IT ADDS TO THE EXAMPLE
+ *   - FREEZE BY ORDER. freeze(account, order_id) needs an ACTIVE freeze (2) or clawback (3) order in
+ *     LegalOrderRegistry naming that account (isActiveFor). The reason stays off chain, in the order
+ *     flow (src/legal-orders). unfreeze needs that order to be no longer active (closed, rejected,
+ *     expired): the issuer cannot lift a court freeze on its own.
+ *   - CLAWBACK WITH FOUR EYES. proposeClawback (issuer) -> approveClawback (approver: compliance or
+ *     DPO, a key apart; its secret must not open owner_commit) -> executeClawback (issuer). Each step
+ *     needs the account frozen and an ACTIVE clawback order (kind 3) naming it. The amount is a salted
+ *     commitment fixed at proposal: the approver approves that amount and no other. Clawed-back units
+ *     go to the issuer's recovery account (recovery_account()), so total supply is unchanged until
+ *     burnRecovered retires them.
+ *   - DENYLIST. Every account carries an identity commitment (salted hash of the holder's identifier
+ *     hash). Enrollment, issuance and every settlement prove in-circuit that the identifier is NOT in a
+ *     signed denylist snapshot, with the same indexed tree, Jubjub signature and keyed digests (pepper
+ *     per snapshot) as TravelRuleGate v12: a sanctions snapshot signed for the gate works here too, and
+ *     the issuer can sign its own list with its compliance key. The list holds only keyed digests.
+ *   - SUPPLY COMMITMENT. supply_commit is a salted commitment to total issued minus redeemed and
+ *     burned. The auditor gets the opening off chain and tests liabilities against reserves (PRD
+ *     item 6 links it to SolvencyRegistry).
+ *   - REQUEST / SETTLE. Holders do not write balances: they file requestRedeem / requestTransfer
+ *     (holder key, amount as a salted commitment) and the issuer settles. Only the issuer holds every
+ *     balance opening, the identity openings and the denylist pepper, so only it can prove the
+ *     screening; the holder's request is its authorisation. A refused request is marked refused.
+ *
+ * WHAT IS PUBLIC: account ids, kind, holder and identity COMMITMENTS, the PSAV account's passport id,
+ * balance commitments, WHEN an account is issued to / settled / frozen / clawed back (never how much),
+ * the order id behind a freeze or clawback, the denylist root used for an account's last screening,
+ * and request routes (from, to). Amounts, balances, supply and identities never reach the ledger.
+ *
+ * CODES (Uint<8>): ACCOUNT KIND 1 PSAV (passport), 2 KYC (enrolled by the issuer after off-chain KYC;
+ * the reusable credential route is PRD item 2), 3 RECOVERY (issuer, receives clawbacks).
+ * REQUEST KIND 1 REDEEM, 2 TRANSFER. REQUEST STATUS 1 PENDING, 2 SETTLED, 3 REFUSED.
+ * CLAWBACK STATUS 1 PROPOSED, 2 APPROVED, 3 EXECUTED. ORDER KINDS as in LegalOrderRegistry
+ * (2 freeze, 3 clawback).
+ *
+ * CONCURRENCY: like the example, one balance commitment per account; operate each account through a
+ * single queue (the issuer's).
+ */
+pragma language_version >= 0.21.0;
+import CompactStandardLibrary;
+
+struct Opening {
+  value: Uint<64>;
+  salt: Bytes<32>;
+}
+
+struct Identity {
+  id_hash: Bytes<32>;   // sha256 of the holder's normalized identifier (CPF, LEI, document); never on chain
+  salt: Bytes<32>;
+}
+
+// Denylist snapshot and path: same layout and hashing as TravelRuleGate (scripts/lib/sanctions-list.ts).
+struct SanctionsLeaf {
+  value: Uint<128>;
+  next: Uint<128>;
+}
+struct SanctionsStep {
+  sibling: Field;
+  is_right: Boolean;
+}
+struct SanctionsPath {
+  leaf: SanctionsLeaf;
+  steps: Vector<20, SanctionsStep>;
+}
+struct SanctionsList {
+  provider_id: Bytes<32>;
+  list_root: Bytes<32>;
+  pepper_commit: Bytes<32>;
+  issued_at: Uint<64>;
+  valid_until: Uint<64>;
+  signature: JubjubSchnorrSignature;
+}
+
+witness owner_secret(): Bytes<32>;
+witness approver_secret(): Bytes<32>;
+witness holder_secret(): Bytes<32>;
+witness balance_opening(account_id: Bytes<32>): Opening;   // current opening, from the issuer's book
+witness next_salt(account_id: Bytes<32>): Bytes<32>;       // fresh salt for the new balance commitment
+witness amount_opening(ref_id: Bytes<32>): Opening;        // opening of a request's or clawback's amount commitment
+witness identity_opening(account_id: Bytes<32>): Identity; // from the issuer's KYC records
+witness supply_opening(): Opening;
+witness next_supply_salt(): Bytes<32>;
+witness sanctions_list(): SanctionsList;
+witness sanctions_pepper(): Bytes<32>;
+witness sanctions_path(key: Uint<128>): SanctionsPath;
+
+contract PsavPassport {
+  circuit isValid(passport_id: Bytes<32>): Boolean;
+}
+
+contract LegalOrderRegistry {
+  circuit isActiveFor(order_id: Bytes<32>, kind: Uint<8>, target: Bytes<32>): Boolean;
+}
+
+export sealed ledger owner_commit: Bytes<32>;
+export sealed ledger approver_commit: Bytes<32>;
+export sealed ledger asset_id: Bytes<32>;
+export sealed ledger passport: PsavPassport;
+export sealed ledger orders: LegalOrderRegistry;
+
+export ledger account_kind: Map<Bytes<32>, Uint<8>>;
+export ledger account_holder: Map<Bytes<32>, Bytes<32>>;
+export ledger account_identity: Map<Bytes<32>, Bytes<32>>;
+export ledger account_passport: Map<Bytes<32>, Bytes<32>>;
+export ledger passport_bound: Set<Bytes<32>>;
+export ledger balance_commit: Map<Bytes<32>, Bytes<32>>;
+export ledger account_screened_root: Map<Bytes<32>, Bytes<32>>;
+
+export ledger frozen: Set<Bytes<32>>;
+export ledger frozen_by: Map<Bytes<32>, Bytes<32>>;
+export ledger frozen_kind: Map<Bytes<32>, Uint<8>>;
+
+export ledger request_kind: Map<Bytes<32>, Uint<8>>;
+export ledger request_from: Map<Bytes<32>, Bytes<32>>;
+export ledger request_to: Map<Bytes<32>, Bytes<32>>;
+export ledger request_amount: Map<Bytes<32>, Bytes<32>>;
+export ledger request_status: Map<Bytes<32>, Uint<8>>;
+
+export ledger clawback_account: Map<Bytes<32>, Bytes<32>>;
+export ledger clawback_order: Map<Bytes<32>, Bytes<32>>;
+export ledger clawback_amount: Map<Bytes<32>, Bytes<32>>;
+export ledger clawback_status: Map<Bytes<32>, Uint<8>>;
+
+export ledger supply_commit: Bytes<32>;
+
+export ledger sanctions_provider_key: Map<Bytes<32>, JubjubPoint>;
+export ledger sanctions_provider_revoked: Set<Bytes<32>>;
+export ledger sanctions_provider_min_issued_at: Map<Bytes<32>, Uint<64>>;
+
+export ledger total_accounts: Counter;
+export ledger total_issue_ops: Counter;
+export ledger total_settled: Counter;
+export ledger total_freezes: Counter;
+export ledger total_clawbacks: Counter;
+export ledger total_burns: Counter;
+
+// owner_commit_ = owner_commitment(issuer secret), approver_commit_ = approver_commitment(approver
+// secret), computed off chain; never pass a secret.
+constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>, asset_id_: Bytes<32>, passport_: PsavPassport, orders_: LegalOrderRegistry) {
+  assert(owner_commit_ != approver_commit_, "Approver must be a key apart from the issuer");
+  owner_commit = disclose(owner_commit_);
+  approver_commit = disclose(approver_commit_);
+  asset_id = disclose(asset_id_);
+  passport = disclose(passport_);
+  orders = disclose(orders_);
+  const r = recovery_account();
+  account_kind.insert(r, 3 as Uint<8>);
+  balance_commit.insert(r, zero_balance_commitment(r));
+  supply_commit = zero_supply_commitment();
+}
+
+// ---- commitments (domain-separated) ----
+
+export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "IssuerControls"), secret]);
+}
+
+export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+}
+
+export pure circuit holder_commitment(secret: Bytes<32>, account_id: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/holder/v1"), secret, account_id]);
+}
+
+// Salted, so a guessed CPF cannot be tested against an account's identity commitment.
+export pure circuit identity_commitment(id_hash: Bytes<32>, salt: Bytes<32>): Bytes<32> {
+  return persistentCommit<Bytes<32>>(id_hash, salt);
+}
+
+// Balances, request amounts, clawback amounts and the supply share one commitment.
+export pure circuit value_commitment(value: Uint<64>, salt: Bytes<32>): Bytes<32> {
+  return persistentCommit<Uint<64>>(value, salt);
+}
+
+export pure circuit zero_balance_salt(account_id: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/zero/v1"), account_id]);
+}
+
+export pure circuit zero_balance_commitment(account_id: Bytes<32>): Bytes<32> {
+  return value_commitment(0, zero_balance_salt(account_id));
+}
+
+export pure circuit zero_supply_salt(): Bytes<32> {
+  return persistentHash<Vector<1, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/supply0/v1")]);
+}
+
+export pure circuit zero_supply_commitment(): Bytes<32> {
+  return value_commitment(0, zero_supply_salt());
+}
+
+// The issuer's recovery account id (fixed; it is created by the constructor).
+export pure circuit recovery_account(): Bytes<32> {
+  return persistentHash<Vector<1, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/recovery/v1")]);
+}
+
+// ---- denylist (same functions as TravelRuleGate v12) ----
+
+export pure circuit sanctions_message(list_root: Bytes<32>, provider_id: Bytes<32>, pepper_commit: Bytes<32>, issued_at: Uint<64>, valid_until: Uint<64>): Vector<5, Field> {
+  return [transientHash<Bytes<32>>(list_root), transientHash<Bytes<32>>(provider_id), transientHash<Bytes<32>>(pepper_commit), issued_at as Field, valid_until as Field];
+}
+
+export pure circuit pepper_commitment(pepper: Bytes<32>): Bytes<32> {
+  return transientHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/sanctions-pepper/v1"), pepper]) as Bytes<32>;
+}
+
+export pure circuit screening_digest(pepper: Bytes<32>, h: Bytes<32>): Bytes<32> {
+  return transientHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/screening/v1"), pepper, h]) as Bytes<32>;
+}
+
+export pure circuit sanctions_leaf_hash(value: Uint<128>, next: Uint<128>): Field {
+  return transientHash<Vector<3, Field>>([1 as Field, value as Field, next as Field]);
+}
+
+export pure circuit sanctions_node_hash(left: Field, right: Field): Field {
+  return transientHash<Vector<3, Field>>([2 as Field, left, right]);
+}
+
+export pure circuit sanctions_root_bytes(root: Field): Bytes<32> {
+  return root as Bytes<32>;
+}
+
+export pure circuit screening_key(h: Bytes<32>): Uint<128> {
+  const head = slice<16>(h as Vector<32, Uint<8>>, 0);
+  return fold((acc: Field, b: Uint<8>): Field => acc * 256 + (b as Field), 0 as Field, head) as Uint<128>;
+}
+
+export pure circuit sanctions_path_root(p: SanctionsPath): Field {
+  return fold((acc: Field, s: SanctionsStep): Field => s.is_right ? sanctions_node_hash(s.sibling, acc) : sanctions_node_hash(acc, s.sibling),
+              sanctions_leaf_hash(p.leaf.value, p.leaf.next), p.steps);
+}
+
+// ---- guards ----
+
+circuit assert_owner(): [] {
+  assert(owner_commitment(owner_secret()) == owner_commit, "Only the issuer can do this");
+}
+
+circuit assert_approver(): [] {
+  assert(approver_commitment(approver_secret()) == approver_commit, "Only the approver can do this");
+  assert(owner_commitment(approver_secret()) != owner_commit, "The issuer key cannot approve");
+}
+
+circuit assert_holder(id: Bytes<32>): [] {
+  assert(holder_commitment(holder_secret(), id) == account_holder.lookup(id), "Only the account holder can do this");
+}
+
+circuit assert_customer_account(id: Bytes<32>): [] {
+  assert(account_kind.member(id), "Unknown account");
+  const k = account_kind.lookup(id);
+  assert(k == 1 || k == 2, "Not a customer account");
+}
+
+circuit assert_not_frozen(id: Bytes<32>): [] {
+  assert(!frozen.member(id), "Account is frozen");
+}
+
+circuit open_balance(id: Bytes<32>): Uint<64> {
+  const o = balance_opening(id);
+  assert(disclose(value_commitment(o.value, o.salt) == balance_commit.lookup(id)), "Balance opening does not match the commitment");
+  return o.value;
+}
+
+circuit store_balance(id: Bytes<32>, value: Uint<64>): [] {
+  balance_commit.insert(id, value_commitment(value, next_salt(id)));
+}
+
+circuit open_supply(): Uint<64> {
+  const o = supply_opening();
+  assert(disclose(value_commitment(o.value, o.salt) == supply_commit), "Supply opening does not match the commitment");
+  return o.value;
+}
+
+circuit store_supply(value: Uint<64>): [] {
+  supply_commit = value_commitment(value, next_supply_salt());
+}
+
+// Opens the amount committed under ref (request or clawback); reverts on a wrong opening.
+circuit open_amount(ref: Bytes<32>, committed: Bytes<32>): Uint<64> {
+  const o = amount_opening(ref);
+  assert(disclose(value_commitment(o.value, o.salt) == committed), "Amount opening does not match the commitment");
+  assert(disclose(o.value > 0), "Amount must be positive");
+  return o.value;
+}
+
+circuit eligible(id: Bytes<32>): Boolean {
+  if (account_kind.lookup(id) == 1) {
+    return passport.isValid(account_passport.lookup(id));
+  }
+  return true;
+}
+
+// ---- denylist screening ----
+
+export circuit registerSanctionsProvider(provider_id: Bytes<32>, key: JubjubPoint): [] {
+  assert_owner();
+  sanctions_provider_key.insert(disclose(provider_id), disclose(key));
+  if (!sanctions_provider_min_issued_at.member(disclose(provider_id))) {
+    sanctions_provider_min_issued_at.insert(disclose(provider_id), 0 as Uint<64>);
+  }
+  if (sanctions_provider_revoked.member(disclose(provider_id))) {
+    sanctions_provider_revoked.remove(disclose(provider_id));
+  }
+}
+
+export circuit setSanctionsMinIssuedAt(provider_id: Bytes<32>, min_issued_at: Uint<64>): [] {
+  assert_owner();
+  const id = disclose(provider_id);
+  assert(sanctions_provider_key.member(id), "Unknown sanctions provider");
+  assert(disclose(min_issued_at) > sanctions_provider_min_issued_at.lookup(id), "Minimum issued_at can only move forward");
+  sanctions_provider_min_issued_at.insert(id, disclose(min_issued_at));
+}
+
+export circuit revokeSanctionsProvider(provider_id: Bytes<32>): [] {
+  assert_owner();
+  assert(sanctions_provider_key.member(disclose(provider_id)), "Unknown sanctions provider");
+  sanctions_provider_revoked.insert(disclose(provider_id));
+}
+
+circuit check_sanctions_list(l: SanctionsList): [] {
+  const id = disclose(l.provider_id);
+  assert(sanctions_provider_key.member(id), "Sanctions provider not registered");
+  assert(!sanctions_provider_revoked.member(id), "Sanctions provider revoked");
+  assert(l.valid_until > l.issued_at, "Sanctions list validity window is empty");
+  assert(disclose(l.issued_at) >= sanctions_provider_min_issued_at.lookup(id), "Sanctions list superseded: issued before the provider's minimum");
+  assert(blockTimeLt(disclose(l.valid_until)), "Sanctions list expired");
+  const ok = jubjubSchnorrVerify<5>(sanctions_message(l.list_root, l.provider_id, l.pepper_commit, l.issued_at, l.valid_until), l.signature, sanctions_provider_key.lookup(id));
+  assert(disclose(ok), "Sanctions list signature invalid");
+}
+
+// The checked snapshot root and its pepper, once per transaction.
+circuit current_list(): SanctionsList {
+  const list = sanctions_list();
+  check_sanctions_list(list);
+  return list;
+}
+
+circuit checked_pepper(list: SanctionsList): Bytes<32> {
+  const pepper = sanctions_pepper();
+  assert(pepper != default<Bytes<32>>, "Sanctions pepper must not be zero");
+  assert(pepper_commitment(pepper) == list.pepper_commit, "Sanctions pepper does not open the signed commitment");
+  return pepper;
+}
+
+// Proves one identifier hash against the list; true on a proven hit (TravelRuleGate.screen).
+circuit screen(h: Bytes<32>, list_root: Bytes<32>, pepper: Bytes<32>): Boolean {
+  const given = h != default<Bytes<32>>;
+  const key = given ? screening_key(screening_digest(pepper, h)) : 0 as Uint<128>;
+  const p = sanctions_path(key);
+  const opens = sanctions_root_bytes(sanctions_path_root(p)) == list_root;
+  const brackets = p.leaf.value <= key && (p.leaf.next == 0 || key < p.leaf.next);
+  assert(key == 0 || (opens && brackets), "Sanctions path does not prove the identifier against the signed list");
+  return key != 0 && p.leaf.value == key;
+}
+
+// Opens the account's identity commitment and proves the identifier is not listed. Records the root.
+circuit assert_clean(id: Bytes<32>, list: SanctionsList, pepper: Bytes<32>): [] {
+  const who = identity_opening(id);
+  assert(disclose(identity_commitment(who.id_hash, who.salt) == account_identity.lookup(id)), "Identity opening does not match the account");
+  assert(disclose(who.id_hash != default<Bytes<32>>), "Identity hash must not be zero");
+  assert(!disclose(screen(who.id_hash, list.list_root, pepper)), "Account holder is on the denylist");
+  account_screened_root.insert(id, disclose(list.list_root));
+}
+
+// ---- accounts ----
+
+circuit open_account(id: Bytes<32>, kind: Uint<8>, holder_commit_: Bytes<32>, identity_commit_: Bytes<32>): [] {
+  assert(!account_kind.member(id), "Account id already used");
+  assert(holder_commit_ != default<Bytes<32>>, "Holder commitment must not be zero");
+  assert(identity_commit_ != default<Bytes<32>>, "Identity commitment must not be zero");
+  account_kind.insert(id, kind);
+  account_holder.insert(id, disclose(holder_commit_));
+  account_identity.insert(id, disclose(identity_commit_));
+  balance_commit.insert(id, zero_balance_commitment(id));
+  total_accounts.increment(1);
+}
+
+// PSAV route: the passport must be valid now and binds one account. Screened at enrollment.
+export circuit enrollPsav(account_id: Bytes<32>, passport_id: Bytes<32>, holder_commit_: Bytes<32>, identity_commit_: Bytes<32>): [] {
+  assert_owner();
+  const id = disclose(account_id);
+  const pid = disclose(passport_id);
+  assert(!passport_bound.member(pid), "Passport already bound to an account");
+  assert(passport.isValid(pid), "PsavPassport is not valid");
+  open_account(id, 1 as Uint<8>, holder_commit_, identity_commit_);
+  account_passport.insert(id, pid);
+  passport_bound.insert(pid);
+  const list = current_list();
+  assert_clean(id, list, checked_pepper(list));
+}
+
+// KYC route: the issuer enrolls a customer it identified off chain. Screened at enrollment.
+export circuit enrollAccount(account_id: Bytes<32>, holder_commit_: Bytes<32>, identity_commit_: Bytes<32>): [] {
+  assert_owner();
+  const id = disclose(account_id);
+  open_account(id, 2 as Uint<8>, holder_commit_, identity_commit_);
+  const list = current_list();
+  assert_clean(id, list, checked_pepper(list));
+}
+
+export circuit isEligible(account_id: Bytes<32>): Boolean {
+  const id = disclose(account_id);
+  return account_kind.member(id) && account_kind.lookup(id) != 3 && !frozen.member(id) && eligible(id);
+}
+
+// ---- issuance ----
+
+// Issuer only. amount (private, > 0) is added to the account and to the supply.
+export circuit issue(account_id: Bytes<32>, amount: Uint<64>): [] {
+  assert_owner();
+  const id = disclose(account_id);
+  assert_customer_account(id);
+  assert_not_frozen(id);
+  assert(eligible(id), "Account is not eligible");
+  assert(amount > 0, "Amount must be positive");
+  const list = current_list();
+  assert_clean(id, list, checked_pepper(list));
+  const old = open_balance(id);
+  store_balance(id, (old + amount) as Uint<64>);
+  const s = open_supply();
+  store_supply((s + amount) as Uint<64>);
+  total_issue_ops.increment(1);
+}
+
+// ---- holder requests, issuer settlement ----
+
+// Holder only. amount_commit = value_commitment(amount, salt); the opening goes to the issuer off chain.
+export circuit requestRedeem(request_id: Bytes<32>, account_id: Bytes<32>, amount_commit: Bytes<32>): [] {
+  const rid = disclose(request_id);
+  const id = disclose(account_id);
+  assert(!request_status.member(rid), "Request id already used");
+  assert_customer_account(id);
+  assert_holder(id);
+  assert_not_frozen(id);
+  assert(amount_commit != default<Bytes<32>>, "Amount commitment required");
+  request_kind.insert(rid, 1 as Uint<8>);
+  request_from.insert(rid, id);
+  request_amount.insert(rid, disclose(amount_commit));
+  request_status.insert(rid, 1 as Uint<8>);
+}
+
+// Holder of `from` only.
+export circuit requestTransfer(request_id: Bytes<32>, from: Bytes<32>, to: Bytes<32>, amount_commit: Bytes<32>): [] {
+  const rid = disclose(request_id);
+  const a = disclose(from);
+  const b = disclose(to);
+  assert(!request_status.member(rid), "Request id already used");
+  assert(a != b, "Transfer to the same account");
+  assert_customer_account(a);
+  assert_customer_account(b);
+  assert_holder(a);
+  assert_not_frozen(a);
+  assert(amount_commit != default<Bytes<32>>, "Amount commitment required");
+  request_kind.insert(rid, 2 as Uint<8>);
+  request_from.insert(rid, a);
+  request_to.insert(rid, b);
+  request_amount.insert(rid, disclose(amount_commit));
+  request_status.insert(rid, 1 as Uint<8>);
+}
+
+circuit assert_pending(rid: Bytes<32>, kind: Uint<8>): [] {
+  assert(request_status.member(rid), "Unknown request");
+  assert(request_status.lookup(rid) == 1, "Request is not pending");
+  assert(request_kind.lookup(rid) == kind, "Wrong request kind");
+}
+
+// Issuer only. The payout of a redemption is the issuer's off-chain duty.
+// Eligibility is not re-checked: a lapsed passport does not trap funds; a freeze or a denylist hit does.
+export circuit settleRedeem(request_id: Bytes<32>): [] {
+  assert_owner();
+  const rid = disclose(request_id);
+  assert_pending(rid, 1 as Uint<8>);
+  const id = request_from.lookup(rid);
+  assert_not_frozen(id);
+  const list = current_list();
+  assert_clean(id, list, checked_pepper(list));
+  const amount = open_amount(rid, request_amount.lookup(rid));
+  const old = open_balance(id);
+  assert(disclose(old >= amount), "Insufficient balance");
+  store_balance(id, (old - amount) as Uint<64>);
+  const s = open_supply();
+  assert(disclose(s >= amount), "Supply below the redeemed amount");
+  store_supply((s - amount) as Uint<64>);
+  request_status.insert(rid, 2 as Uint<8>);
+  total_settled.increment(1);
+}
+
+// Issuer only. Both accounts screened against the same snapshot; the receiver must be eligible.
+export circuit settleTransfer(request_id: Bytes<32>): [] {
+  assert_owner();
+  const rid = disclose(request_id);
+  assert_pending(rid, 2 as Uint<8>);
+  const a = request_from.lookup(rid);
+  const b = request_to.lookup(rid);
+  assert_not_frozen(a);
+  assert_not_frozen(b);
+  assert(eligible(b), "Receiving account is not eligible");
+  const list = current_list();
+  const pepper = checked_pepper(list);
+  assert_clean(a, list, pepper);
+  assert_clean(b, list, pepper);
+  const amount = open_amount(rid, request_amount.lookup(rid));
+  const old_a = open_balance(a);
+  assert(disclose(old_a >= amount), "Insufficient balance");
+  const old_b = open_balance(b);
+  store_balance(a, (old_a - amount) as Uint<64>);
+  store_balance(b, (old_b + amount) as Uint<64>);
+  request_status.insert(rid, 2 as Uint<8>);
+  total_settled.increment(1);
+}
+
+// Issuer only: a pending request it will not settle (denylist hit, frozen account, bad opening).
+// The reason stays off chain; telling the holder may be barred by law (tipping-off).
+export circuit refuseRequest(request_id: Bytes<32>): [] {
+  assert_owner();
+  const rid = disclose(request_id);
+  assert(request_status.member(rid), "Unknown request");
+  assert(request_status.lookup(rid) == 1, "Request is not pending");
+  request_status.insert(rid, 3 as Uint<8>);
+}
+
+// ---- freeze by order ----
+
+// Issuer only. order_id must be an ACTIVE freeze (2) or clawback (3) order naming this account.
+export circuit freeze(account_id: Bytes<32>, order_id: Bytes<32>, order_kind: Uint<8>): [] {
+  assert_owner();
+  const id = disclose(account_id);
+  const oid = disclose(order_id);
+  const k = disclose(order_kind);
+  assert_customer_account(id);
+  assert(!frozen.member(id), "Account already frozen");
+  assert(k == 2 || k == 3, "Freeze needs a freeze (2) or clawback (3) order");
+  assert(orders.isActiveFor(oid, k, id), "No active order for this account");
+  frozen.insert(id);
+  frozen_by.insert(id, oid);
+  frozen_kind.insert(id, k);
+  total_freezes.increment(1);
+}
+
+// Issuer only. Allowed once the order behind the freeze is no longer active (closed, rejected or expired).
+export circuit unfreeze(account_id: Bytes<32>): [] {
+  assert_owner();
+  const id = disclose(account_id);
+  assert(frozen.member(id), "Account is not frozen");
+  assert(!orders.isActiveFor(frozen_by.lookup(id), frozen_kind.lookup(id), id), "The order behind the freeze is still active");
+  frozen.remove(id);
+}
+
+// ---- clawback (four eyes, by order) ----
+
+circuit assert_clawback_order(id: Bytes<32>, oid: Bytes<32>): [] {
+  assert(frozen.member(id), "Clawback needs the account frozen");
+  assert(orders.isActiveFor(oid, 3 as Uint<8>, id), "No active clawback order for this account");
+}
+
+// Issuer only. amount_commit = value_commitment(amount, salt); the approver gets the opening off chain.
+export circuit proposeClawback(clawback_id: Bytes<32>, account_id: Bytes<32>, order_id: Bytes<32>, amount_commit: Bytes<32>): [] {
+  assert_owner();
+  const cid = disclose(clawback_id);
+  const id = disclose(account_id);
+  const oid = disclose(order_id);
+  assert(!clawback_status.member(cid), "Clawback id already used");
+  assert_customer_account(id);
+  assert_clawback_order(id, oid);
+  assert(amount_commit != default<Bytes<32>>, "Amount commitment required");
+  clawback_account.insert(cid, id);
+  clawback_order.insert(cid, oid);
+  clawback_amount.insert(cid, disclose(amount_commit));
+  clawback_status.insert(cid, 1 as Uint<8>);
+}
+
+// Approver only (a key apart from the issuer).
+export circuit approveClawback(clawback_id: Bytes<32>): [] {
+  assert_approver();
+  const cid = disclose(clawback_id);
+  assert(clawback_status.member(cid), "Unknown clawback");
+  assert(clawback_status.lookup(cid) == 1, "Clawback is not awaiting approval");
+  assert_clawback_order(clawback_account.lookup(cid), clawback_order.lookup(cid));
+  clawback_status.insert(cid, 2 as Uint<8>);
+}
+
+// Issuer only. Moves the approved amount to the recovery account; supply is unchanged.
+export circuit executeClawback(clawback_id: Bytes<32>): [] {
+  assert_owner();
+  const cid = disclose(clawback_id);
+  assert(clawback_status.member(cid), "Unknown clawback");
+  assert(clawback_status.lookup(cid) == 2, "Clawback is not approved");
+  const id = clawback_account.lookup(cid);
+  assert_clawback_order(id, clawback_order.lookup(cid));
+  const amount = open_amount(cid, clawback_amount.lookup(cid));
+  const old = open_balance(id);
+  assert(disclose(old >= amount), "Insufficient balance");
+  const r = recovery_account();
+  const rec = open_balance(r);
+  store_balance(id, (old - amount) as Uint<64>);
+  store_balance(r, (rec + amount) as Uint<64>);
+  clawback_status.insert(cid, 3 as Uint<8>);
+  total_clawbacks.increment(1);
+}
+
+// Issuer only. Retires recovered units (returned to the victim or forfeited per the order, off chain).
+export circuit burnRecovered(amount: Uint<64>): [] {
+  assert_owner();
+  assert(amount > 0, "Amount must be positive");
+  const r = recovery_account();
+  const rec = open_balance(r);
+  assert(disclose(rec >= amount), "Recovery balance below the amount");
+  store_balance(r, (rec - amount) as Uint<64>);
+  const s = open_supply();
+  assert(disclose(s >= amount), "Supply below the amount");
+  store_supply((s - amount) as Uint<64>);
+  total_burns.increment(1);
+}
