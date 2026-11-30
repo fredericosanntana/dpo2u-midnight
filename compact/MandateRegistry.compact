@@ -1,0 +1,243 @@
+/**
+ * MandateRegistry (Midnight Network): standing mandates for auditors and supervisors (PRD item 3).
+ *
+ * A disclosure grant on TravelRuleGate covers named transfers. A mandate covers a scope: an account,
+ * an asset, a period or a case, for a window, with a purpose, an explicit legal basis and a budget of
+ * queries. The off-chain side (src/mandates) selects the transfers in scope from the operator's
+ * private index, opens only the fields the mandate names, and encrypts the package under a viewing
+ * key derived per mandate version (HKDF, never stored). This contract is the public record:
+ *
+ *   - who holds the mandate (holder_commit: a key commitment, not a name), its scope KIND and a
+ *     salted scope COMMITMENT (which account or asset is under supervision is not public), window,
+ *     purpose hash, legal basis code, version, budget and queries used;
+ *   - every query the holder makes (recordQuery: holder key, consumes one unit of budget) and the
+ *     hash of the package that answered it (recordAnswer). The holder sees on chain how many queries
+ *     it has made and that each was answered.
+ *
+ * Four eyes: the owner (operator) registers or renews, the approver (DPO or compliance, a key apart;
+ * its secret must not open owner_commit) activates. Either key revokes, with effect on the next query.
+ * A mandate on legal basis 3 (authority order) needs an ACTIVE information order (kind 1) in
+ * LegalOrderRegistry naming the mandate's scope commitment, at approval and at each query.
+ *
+ * CODES (Uint<8>): SCOPE KIND 1 account, 2 asset, 3 period, 4 case. LEGAL BASIS 1 legal obligation,
+ * 2 regular exercise of rights, 3 authority order. STATUS 1 PENDING, 2 ACTIVE, 3 REVOKED, 4 REJECTED.
+ */
+pragma language_version >= 0.21.0;
+import CompactStandardLibrary;
+
+witness owner_secret(): Bytes<32>;
+witness approver_secret(): Bytes<32>;
+witness holder_secret(): Bytes<32>;
+
+contract LegalOrderRegistry {
+  circuit isActiveFor(order_id: Bytes<32>, kind: Uint<8>, target: Bytes<32>): Boolean;
+}
+
+export sealed ledger owner_commit: Bytes<32>;
+export sealed ledger approver_commit: Bytes<32>;
+export sealed ledger orders: LegalOrderRegistry;
+
+export ledger mandate_holder: Map<Bytes<32>, Bytes<32>>;
+export ledger mandate_scope_kind: Map<Bytes<32>, Uint<8>>;
+export ledger mandate_scope_commit: Map<Bytes<32>, Bytes<32>>;
+export ledger mandate_valid_from: Map<Bytes<32>, Uint<64>>;
+export ledger mandate_valid_until: Map<Bytes<32>, Uint<64>>;
+export ledger mandate_purpose: Map<Bytes<32>, Bytes<32>>;
+export ledger mandate_basis: Map<Bytes<32>, Uint<8>>;
+export ledger mandate_order: Map<Bytes<32>, Bytes<32>>;
+export ledger mandate_budget: Map<Bytes<32>, Uint<16>>;
+export ledger mandate_used: Map<Bytes<32>, Uint<16>>;
+export ledger mandate_version: Map<Bytes<32>, Uint<16>>;
+export ledger mandate_status: Map<Bytes<32>, Uint<8>>;
+
+export ledger query_mandate: Map<Bytes<32>, Bytes<32>>;
+export ledger query_hash: Map<Bytes<32>, Bytes<32>>;
+export ledger query_version: Map<Bytes<32>, Uint<16>>;
+export ledger query_answer: Map<Bytes<32>, Bytes<32>>;
+
+export ledger total_mandates: Counter;
+export ledger total_queries: Counter;
+export ledger total_answers: Counter;
+
+constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>, orders_: LegalOrderRegistry) {
+  assert(owner_commit_ != approver_commit_, "Approver must be a key apart from the owner");
+  owner_commit = disclose(owner_commit_);
+  approver_commit = disclose(approver_commit_);
+  orders = disclose(orders_);
+}
+
+export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "MandateRegistry"), secret]);
+}
+
+export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+}
+
+export pure circuit holder_commitment(secret: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/mandate-holder/v1"), secret]);
+}
+
+circuit assert_owner(): [] {
+  assert(owner_commitment(owner_secret()) == owner_commit, "Only the contract owner can do this");
+}
+
+circuit assert_approver(): [] {
+  assert(approver_commitment(approver_secret()) == approver_commit, "Only the mandate approver can do this");
+  assert(owner_commitment(approver_secret()) != owner_commit, "The owner key cannot approve a mandate");
+}
+
+circuit assert_known(mid: Bytes<32>): [] {
+  assert(mandate_status.member(mid), "Unknown mandate");
+}
+
+// Basis 3 needs an active information order naming the scope commitment; other bases need none.
+circuit basis_ok(mid: Bytes<32>): Boolean {
+  if (mandate_basis.lookup(mid) == 3) {
+    return orders.isActiveFor(mandate_order.lookup(mid), 1 as Uint<8>, mandate_scope_commit.lookup(mid));
+  }
+  return true;
+}
+
+circuit set_terms(mid: Bytes<32>, valid_from: Uint<64>, valid_until: Uint<64>, budget: Uint<16>): [] {
+  assert(valid_until > valid_from, "Validity window is empty");
+  assert(blockTimeLt(disclose(valid_until)), "Mandate already expired");
+  assert(budget > 0, "Query budget must be positive");
+  mandate_valid_from.insert(mid, disclose(valid_from));
+  mandate_valid_until.insert(mid, disclose(valid_until));
+  mandate_budget.insert(mid, disclose(budget));
+  mandate_used.insert(mid, 0 as Uint<16>);
+  mandate_status.insert(mid, 1 as Uint<8>);
+}
+
+// Owner only. scope_commit = salted hash of the scope (src/mandates scopeCommit); purpose_hash =
+// sha256 of the canonical mandate terms. order_id is required for basis 3 and zero otherwise.
+export circuit registerMandate(
+  mandate_id: Bytes<32>,
+  holder_commit: Bytes<32>,
+  scope_kind: Uint<8>,
+  scope_commit: Bytes<32>,
+  valid_from: Uint<64>,
+  valid_until: Uint<64>,
+  purpose_hash: Bytes<32>,
+  legal_basis: Uint<8>,
+  order_id: Bytes<32>,
+  budget: Uint<16>
+): [] {
+  assert_owner();
+  const mid = disclose(mandate_id);
+  assert(!mandate_status.member(mid), "Mandate already registered");
+  assert(holder_commit != default<Bytes<32>>, "Holder commitment required");
+  assert(scope_kind >= 1 as Uint<8> && scope_kind <= 4 as Uint<8>, "Scope kind must be 1 account, 2 asset, 3 period or 4 case");
+  assert(scope_commit != default<Bytes<32>>, "Scope commitment required");
+  assert(purpose_hash != default<Bytes<32>>, "Purpose hash required");
+  assert(legal_basis >= 1 as Uint<8> && legal_basis <= 3 as Uint<8>, "Legal basis must be 1 legal obligation, 2 regular exercise of rights or 3 authority order");
+  assert((legal_basis == 3) == (order_id != default<Bytes<32>>), "An order id is required for basis 3 and only for it");
+  mandate_holder.insert(mid, disclose(holder_commit));
+  mandate_scope_kind.insert(mid, disclose(scope_kind));
+  mandate_scope_commit.insert(mid, disclose(scope_commit));
+  mandate_purpose.insert(mid, disclose(purpose_hash));
+  mandate_basis.insert(mid, disclose(legal_basis));
+  mandate_order.insert(mid, disclose(order_id));
+  mandate_version.insert(mid, 1 as Uint<16>);
+  set_terms(mid, valid_from, valid_until, budget);
+  total_mandates.increment(1);
+}
+
+// Approver only: activates a pending mandate (new or renewed).
+export circuit approveMandate(mandate_id: Bytes<32>): [] {
+  assert_approver();
+  const mid = disclose(mandate_id);
+  assert_known(mid);
+  assert(mandate_status.lookup(mid) == 1, "Only a pending mandate can be approved");
+  assert(blockTimeLt(mandate_valid_until.lookup(mid)), "Mandate expired");
+  assert(basis_ok(mid), "No active authority order for this mandate's scope");
+  mandate_status.insert(mid, 2 as Uint<8>);
+}
+
+export circuit rejectMandate(mandate_id: Bytes<32>): [] {
+  assert_approver();
+  const mid = disclose(mandate_id);
+  assert_known(mid);
+  assert(mandate_status.lookup(mid) == 1, "Only a pending mandate can be rejected");
+  mandate_status.insert(mid, 4 as Uint<8>);
+}
+
+// Owner only: a new window and budget, version + 1 (the viewing key rotates with the version).
+// Back to PENDING: the approver must approve the renewal. A revoked or rejected mandate is not renewed.
+export circuit renewMandate(mandate_id: Bytes<32>, valid_from: Uint<64>, valid_until: Uint<64>, budget: Uint<16>): [] {
+  assert_owner();
+  const mid = disclose(mandate_id);
+  assert_known(mid);
+  const s = mandate_status.lookup(mid);
+  assert(s == 1 || s == 2, "A revoked or rejected mandate cannot be renewed");
+  const v = mandate_version.lookup(mid);
+  assert(v < 65535, "Version limit reached");
+  mandate_version.insert(mid, (v + 1) as Uint<16>);
+  set_terms(mid, valid_from, valid_until, budget);
+}
+
+circuit revoke(mid: Bytes<32>): [] {
+  assert_known(mid);
+  const s = mandate_status.lookup(mid);
+  assert(s == 1 || s == 2, "Mandate already revoked or rejected");
+  mandate_status.insert(mid, 3 as Uint<8>);
+}
+
+export circuit revokeMandate(mandate_id: Bytes<32>): [] {
+  assert_owner();
+  revoke(disclose(mandate_id));
+}
+
+export circuit revokeMandateAsApprover(mandate_id: Bytes<32>): [] {
+  assert_approver();
+  revoke(disclose(mandate_id));
+}
+
+// ACTIVE, inside its window at the block time, budget left, and (basis 3) its order still active.
+export circuit isActive(mandate_id: Bytes<32>): Boolean {
+  const mid = disclose(mandate_id);
+  return mandate_status.member(mid)
+      && mandate_status.lookup(mid) == 2
+      && blockTimeGte(mandate_valid_from.lookup(mid))
+      && blockTimeLt(mandate_valid_until.lookup(mid))
+      && mandate_used.lookup(mid) < mandate_budget.lookup(mid)
+      && basis_ok(mid);
+}
+
+// Holder only: one query under an active mandate. query_hash = sha256 of the canonical query
+// (src/mandates queryHash). Consumes one unit of budget.
+export circuit recordQuery(mandate_id: Bytes<32>, query_id: Bytes<32>, query_hash_: Bytes<32>): [] {
+  const mid = disclose(mandate_id);
+  const qid = disclose(query_id);
+  assert_known(mid);
+  assert(holder_commitment(holder_secret()) == mandate_holder.lookup(mid), "Only the mandate holder can query");
+  assert(mandate_status.lookup(mid) == 2, "Mandate is not active");
+  assert(blockTimeGte(mandate_valid_from.lookup(mid)), "Mandate not yet valid");
+  assert(blockTimeLt(mandate_valid_until.lookup(mid)), "Mandate expired");
+  const used = mandate_used.lookup(mid);
+  assert(used < mandate_budget.lookup(mid), "Query budget exhausted");
+  assert(basis_ok(mid), "No active authority order for this mandate's scope");
+  assert(!query_mandate.member(qid), "Query id already used");
+  assert(query_hash_ != default<Bytes<32>>, "Query hash required");
+  mandate_used.insert(mid, (used + 1) as Uint<16>);
+  query_mandate.insert(qid, mid);
+  query_hash.insert(qid, disclose(query_hash_));
+  query_version.insert(qid, mandate_version.lookup(mid));
+  total_queries.increment(1);
+}
+
+// Owner only: the hash of the package that answered a query (the package goes to the holder off
+// chain). Refused once the mandate is revoked: revocation takes effect on the next package.
+export circuit recordAnswer(query_id: Bytes<32>, pack_hash: Bytes<32>): [] {
+  assert_owner();
+  const qid = disclose(query_id);
+  assert(query_mandate.member(qid), "Unknown query");
+  assert(!query_answer.member(qid), "Query already answered");
+  assert(pack_hash != default<Bytes<32>>, "Package hash required");
+  const mid = query_mandate.lookup(qid);
+  assert(mandate_status.lookup(mid) == 2, "Mandate is not active");
+  assert(query_version.lookup(qid) == mandate_version.lookup(mid), "Mandate renewed since the query: query again");
+  query_answer.insert(qid, disclose(pack_hash));
+  total_answers.increment(1);
+}
