@@ -211,7 +211,9 @@ describe('IssuerControls: freeze by order', () => {
     await assert.rejects(sys.call('freeze', newPS({ ownerSecret: STRANGER }), [A, b32('order:freeze-3'), 2n]), /Only the issuer/);
     await sys.call('freeze', iss, [A, b32('order:freeze-3'), 2n]);
     assert.ok(sys.L.frozen.member(A));
-    assert.equal(hex(sys.L.frozen_by.lookup(A)), hex(b32('order:freeze-3')));
+    assert.equal(sys.L.freeze_order_kind.lookup(pure.freeze_key(A, b32('order:freeze-3'))), 2n);
+    assert.equal(sys.L.freeze_count.lookup(A), 1n);
+    await assert.rejects(sys.call('freeze', iss, [A, b32('order:freeze-3'), 2n]), /already applied/);
     assert.equal(await sys.call('isEligible', iss, [A]), false);
     await assert.rejects(sys.call('issue', iss, [A, 1n]), /Account is frozen/);
     const R = b32('req:frozen');
@@ -226,11 +228,35 @@ describe('IssuerControls: freeze by order', () => {
     const O = b32('order:freeze-u');
     await sys.order(O, 2n, [A]);
     await sys.call('freeze', iss, [A, O, 2n]);
-    await assert.rejects(sys.call('unfreeze', iss, [A]), /still active/);
+    await assert.rejects(sys.call('unfreeze', iss, [A, O]), /still active/);
     await sys.closeOrder(O);
-    await sys.call('unfreeze', iss, [A]);
+    await sys.call('unfreeze', iss, [A, O]);
     assert.equal(sys.L.frozen.member(A), false);
     assert.equal(sys.L.total_freezes, 1n);
+  });
+
+  it('an account frozen under two orders stays frozen until both are lifted', async () => {
+    const { sys, iss } = await withAccounts();
+    const O1 = b32('order:freeze-m1'), O2 = b32('order:clawback-m2');
+    await sys.order(O1, 2n, [A]);
+    await sys.order(O2, 3n, [A]);
+    await sys.call('freeze', iss, [A, O1, 2n]);
+    await sys.call('freeze', iss, [A, O2, 3n]);
+    assert.equal(sys.L.freeze_count.lookup(A), 2n);
+    await sys.closeOrder(O1);
+    await sys.call('unfreeze', iss, [A, O1]);
+    assert.ok(sys.L.frozen.member(A)); // O2 still applies
+    await assert.rejects(sys.call('unfreeze', iss, [A, O2]), /still active/);
+    await assert.rejects(sys.call('unfreeze', iss, [A, O1]), /not applied/);
+    await sys.closeOrder(O2);
+    await sys.call('unfreeze', iss, [A, O2]);
+    assert.equal(sys.L.frozen.member(A), false);
+  });
+
+  it('a denylist snapshot dated in the future is refused', async () => {
+    const { sys, iss, key } = await withAccounts();
+    Object.assign(iss, snapshot(key.sk, [LISTED], { issued_at: T0 + 600 }));
+    await assert.rejects(sys.call('issue', iss, [A, 1n]), /issued in the future/);
   });
 });
 

@@ -5,8 +5,9 @@
  * WHAT IT ADDS TO THE EXAMPLE
  *   - FREEZE BY ORDER. freeze(account, order_id) needs an ACTIVE freeze (2) or clawback (3) order in
  *     LegalOrderRegistry naming that account (isActiveFor). The reason stays off chain, in the order
- *     flow (src/legal-orders). unfreeze needs that order to be no longer active (closed, rejected,
- *     expired): the issuer cannot lift a court freeze on its own.
+ *     flow (src/legal-orders). Each covering order is applied with its own freeze call; unfreeze lifts
+ *     one applied order once it is no longer active (closed, rejected, expired), and the account stays
+ *     frozen while any applied order remains: the issuer cannot lift a court freeze on its own.
  *   - CLAWBACK WITH FOUR EYES. proposeClawback (issuer) -> approveClawback (approver: compliance or
  *     DPO, a key apart; its secret must not open owner_commit) -> executeClawback (issuer). Each step
  *     needs the account frozen and an ACTIVE clawback order (kind 3) naming it. The amount is a salted
@@ -111,8 +112,8 @@ export ledger balance_commit: Map<Bytes<32>, Bytes<32>>;
 export ledger account_screened_root: Map<Bytes<32>, Bytes<32>>;
 
 export ledger frozen: Set<Bytes<32>>;
-export ledger frozen_by: Map<Bytes<32>, Bytes<32>>;
-export ledger frozen_kind: Map<Bytes<32>, Uint<8>>;
+export ledger freeze_order_kind: Map<Bytes<32>, Uint<8>>;   // freeze_key(account, order) -> order kind applied
+export ledger freeze_count: Map<Bytes<32>, Uint<16>>;       // account -> orders currently applied
 
 export ledger request_kind: Map<Bytes<32>, Uint<8>>;
 export ledger request_from: Map<Bytes<32>, Bytes<32>>;
@@ -191,6 +192,11 @@ export pure circuit zero_supply_salt(): Bytes<32> {
 
 export pure circuit zero_supply_commitment(): Bytes<32> {
   return value_commitment(0, zero_supply_salt());
+}
+
+// One applied order on one account (an account can be frozen under several orders at once).
+export pure circuit freeze_key(account_id: Bytes<32>, order_id: Bytes<32>): Bytes<32> {
+  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/issuer-controls/freeze/v1"), account_id, order_id]);
 }
 
 // The issuer's recovery account id (fixed; it is created by the constructor).
@@ -326,6 +332,7 @@ circuit check_sanctions_list(l: SanctionsList): [] {
   assert(sanctions_provider_key.member(id), "Sanctions provider not registered");
   assert(!sanctions_provider_revoked.member(id), "Sanctions provider revoked");
   assert(l.valid_until > l.issued_at, "Sanctions list validity window is empty");
+  assert(blockTimeGte(disclose(l.issued_at)), "Sanctions list issued in the future");
   assert(disclose(l.issued_at) >= sanctions_provider_min_issued_at.lookup(id), "Sanctions list superseded: issued before the provider's minimum");
   assert(blockTimeLt(disclose(l.valid_until)), "Sanctions list expired");
   const ok = jubjubSchnorrVerify<5>(sanctions_message(l.list_root, l.provider_id, l.pepper_commit, l.issued_at, l.valid_until), l.signature, sanctions_provider_key.lookup(id));
@@ -526,28 +533,40 @@ export circuit refuseRequest(request_id: Bytes<32>): [] {
 // ---- freeze by order ----
 
 // Issuer only. order_id must be an ACTIVE freeze (2) or clawback (3) order naming this account.
+// Every order that covers the account is applied with its own call; the account stays frozen until
+// each applied order is lifted (unfreeze per order).
 export circuit freeze(account_id: Bytes<32>, order_id: Bytes<32>, order_kind: Uint<8>): [] {
   assert_owner();
   const id = disclose(account_id);
   const oid = disclose(order_id);
   const k = disclose(order_kind);
   assert_customer_account(id);
-  assert(!frozen.member(id), "Account already frozen");
   assert(k == 2 || k == 3, "Freeze needs a freeze (2) or clawback (3) order");
   assert(orders.isActiveFor(oid, k, id), "No active order for this account");
+  const fk = freeze_key(id, oid);
+  assert(!freeze_order_kind.member(fk), "Order already applied to this account");
+  freeze_order_kind.insert(fk, k);
+  const n = freeze_count.member(id) ? freeze_count.lookup(id) : 0 as Uint<16>;
+  freeze_count.insert(id, (n + 1) as Uint<16>);
   frozen.insert(id);
-  frozen_by.insert(id, oid);
-  frozen_kind.insert(id, k);
   total_freezes.increment(1);
 }
 
-// Issuer only. Allowed once the order behind the freeze is no longer active (closed, rejected or expired).
-export circuit unfreeze(account_id: Bytes<32>): [] {
+// Issuer only. Lifts one applied order once it is no longer active (closed, rejected or expired).
+// The account is unfrozen only when no applied order remains.
+export circuit unfreeze(account_id: Bytes<32>, order_id: Bytes<32>): [] {
   assert_owner();
   const id = disclose(account_id);
-  assert(frozen.member(id), "Account is not frozen");
-  assert(!orders.isActiveFor(frozen_by.lookup(id), frozen_kind.lookup(id), id), "The order behind the freeze is still active");
-  frozen.remove(id);
+  const oid = disclose(order_id);
+  const fk = freeze_key(id, oid);
+  assert(freeze_order_kind.member(fk), "Order not applied to this account");
+  assert(!orders.isActiveFor(oid, freeze_order_kind.lookup(fk), id), "The order behind the freeze is still active");
+  freeze_order_kind.remove(fk);
+  const left = (freeze_count.lookup(id) - 1) as Uint<16>;
+  freeze_count.insert(id, left);
+  if (left == 0) {
+    frozen.remove(id);
+  }
 }
 
 // ---- clawback (four eyes, by order) ----
