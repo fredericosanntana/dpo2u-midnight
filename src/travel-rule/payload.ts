@@ -90,6 +90,16 @@ export function checkPayload(p: any): string[] {
     else if (q.document !== null && only(`${side}.document`, q.document, ALLOWED.document, e)) {
       if (!DOCUMENT_TYPES.includes(q.document.type)) e.push(`${side}.document.type must be one of ${DOCUMENT_TYPES.join(', ')}`);
       if (!nonEmpty(q.document.number)) e.push(`${side}.document.number is required`);
+      else {
+        // The on-chain doc_hash covers the number only (the gateway's and the sanctions provider's
+        // format), so type and country are signed by the sender but not proven: check they are at
+        // least consistent with the number.
+        const digits = String(q.document.number).replace(/\D/g, '');
+        if (q.document.type === 'CPF' && digits.length !== 11) e.push(`${side}.document: a CPF has 11 digits`);
+        if (q.document.type === 'CNPJ' && digits.length !== 14) e.push(`${side}.document: a CNPJ has 14 digits`);
+        if (q.document.type === 'LEI' && !/^[0-9A-Z]{20}$/.test(nfkc(q.document.number).toUpperCase())) e.push(`${side}.document: an LEI has 20 alphanumeric characters`);
+        if ((q.document.type === 'CPF' || q.document.type === 'CNPJ') && q.document.country !== undefined && q.document.country !== 'BR') e.push(`${side}.document: ${q.document.type} is a Brazilian document (country BR)`);
+      }
       if (q.document.country !== undefined && !/^[A-Z]{2}$/.test(q.document.country)) e.push(`${side}.document.country must be ISO 3166-1 alpha-2`);
     }
   }

@@ -90,6 +90,10 @@ describe('travel rule payload between VASPs', () => {
     // a non-numeric document and a non-EVM account stay as sent
     assert.doesNotThrow(() => partyFromWitness({ ...RAW_O, name: ' MARIA  CLARA SILVA ', account: RAW_O.account.toLowerCase(), document: { ...RAW_O.document, number: '12345678909' } }, WO));
     assert.equal(normalize.document({ number: 'AB-123' }), 'AB-123');
+    // letters keep distinct passports apart; type is checked against the number
+    assert.notEqual(identifierHashes({ ...P.originator, document: { type: 'PASSPORT', number: 'AB1234' } }).doc_hash, identifierHashes({ ...P.originator, document: { type: 'PASSPORT', number: 'XY1234' } }).doc_hash);
+    assert.match(checkPayload({ ...P, originator: { ...P.originator, document: { type: 'CNPJ', number: '123.456.789-09' } } }).join(), /CNPJ has 14 digits/);
+    assert.match(checkPayload({ ...P, originator: { ...P.originator, document: { type: 'CPF', number: '123.456.789-09', country: 'PT' } } }).join(), /country BR/);
     assert.equal(normalize.account('GBenef'), 'GBenef');
     // name_hash is salted with the party salt
     assert.notEqual(identifierHashes({ ...P.originator, salt: rnd() }).name_hash, WO.name_hash);
