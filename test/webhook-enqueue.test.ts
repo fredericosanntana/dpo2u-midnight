@@ -51,7 +51,8 @@ describe('webhook POST /enqueue: journey kinds from the gateway', () => {
     company_attestation: { kind: 'company_attestation', company_id: cid, evidence_hash: hx('report'), verdict: 'PASS', score: 100, threshold: 100, passport_ref: pid, regimes: ['LGPD'], engine: 'pilot-gateway' },
     travel_rule_transfer: { kind: 'travel_rule_transfer', institution: 'inst-a', transfer_id: tid, policy_hash: hx('policy'), witness_ref: `${tid}.json`,
       sanctions_list: { provider_id: hx('prov'), list_root: hx('root'), issued_at: 1, valid_until: 2, signature: { announcement: { x: '1', y: '2' }, response: '3' } } },
-    travel_rule_release: { kind: 'travel_rule_release', institution: 'inst-a', transfer_id: tid },
+    travel_rule_release: { kind: 'travel_rule_release', institution: 'inst-a', transfer_id: tid,
+      ack: { transfer_id: tid, envelope_hash: hx('envelope'), originator_root: hx('oroot'), key: { x: '1', y: '2' }, signature: { announcement: { x: '3', y: '4' }, response: '5' } } },
   };
 
   it('each journey kind is accepted on /enqueue (not answered as a use_case) and queued with its type', async () => {
@@ -86,6 +87,12 @@ describe('webhook POST /enqueue: journey kinds from the gateway', () => {
   it('private fields and commits are refused; a plain use_case still needs evidence_hash', async () => {
     assert.equal((await post({ ...items.travel_rule_transfer, transfer_id: hx('t2'), witness_ref: `${hx('t2')}.json`, amount_cents: 100 })).status, 400);
     assert.equal((await post({ ...items.psav_passport, partnerCommit: hx('x') })).status, 400);
+    // a release needs the beneficiary VASP's acknowledgement for this transfer; extra ack fields are not queued
+    assert.equal((await post({ ...items.travel_rule_release, ack: undefined })).status, 400);
+    assert.equal((await post({ ...items.travel_rule_release, ack: { ...items.travel_rule_release.ack, transfer_id: hx('other') } })).status, 400);
+    const extra = await post({ ...items.travel_rule_release, transfer_id: hx('t3'), ack: { ...items.travel_rule_release.ack, transfer_id: hx('t3'), originator: 'Maria' } });
+    assert.equal(extra.status, 202);
+    assert.equal(queue().find((i: any) => i.transfer_id === hx('t3')).ack.originator, undefined);
     const u = await post({ use_case_id: 'managed_compliance_v1' });
     assert.equal(u.status, 400);
     assert.match(await u.text(), /evidence_hash/);

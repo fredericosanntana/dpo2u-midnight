@@ -286,15 +286,18 @@ export function open(e: Envelope, recipient: VaspKeys, dir: DirectoryEntry[], no
 // ---------------------------------------------------------------------------------------------
 
 export const REJECT_REASONS = ['ROOT_MISMATCH', 'INVALID_PAYLOAD', 'SANCTIONS_HIT', 'UNKNOWN_BENEFICIARY', 'OTHER'] as const;
-export type Receipt = { format: typeof RECEIPT_FORMAT; transfer_id: string; gate: string; envelope_hash: string; beneficiary_vasp: string; key_id: string; result: 'ACCEPTED' | 'REJECTED'; reason?: (typeof REJECT_REASONS)[number]; received_at: number; sig: string };
+/** On-chain acknowledgement carried by an ACCEPTED receipt (scripts/lib/transfer-ack.ts, TravelRuleGate v13). */
+export type ReceiptAck = { transfer_id: string; envelope_hash: string; originator_root: string; key: { x: string; y: string }; signature: { announcement: { x: string; y: string }; response: string } };
+export type Receipt = { format: typeof RECEIPT_FORMAT; transfer_id: string; gate: string; envelope_hash: string; beneficiary_vasp: string; key_id: string; result: 'ACCEPTED' | 'REJECTED'; reason?: (typeof REJECT_REASONS)[number]; ack?: ReceiptAck; received_at: number; sig: string };
 
 /** Signed by the receiving VASP; holds no personal data (it may travel back through the gateway). */
-export function makeReceipt(e: Envelope, me: VaspKeys, dir: DirectoryEntry[], result: Receipt['result'], now: number, reason?: Receipt['reason']): Receipt {
+export function makeReceipt(e: Envelope, me: VaspKeys, dir: DirectoryEntry[], result: Receipt['result'], now: number, reason?: Receipt['reason'], ack?: ReceiptAck): Receipt {
   if (result === 'REJECTED' && !reason) throw new Error('a rejection needs a reason');
+  if (ack && (result !== 'ACCEPTED' || ack.transfer_id !== e.header.transfer_id || ack.envelope_hash !== envelopeHash(e))) throw new Error('an on-chain acknowledgement goes only on an ACCEPTED receipt for this envelope');
   if (result === 'ACCEPTED' && reason) throw new Error('an acceptance carries no reason');
   if (reason && !REJECT_REASONS.includes(reason)) throw new Error(`reason must be one of ${REJECT_REASONS.join(', ')}`);
   const entry = lookup(dir, me.vasp_id, now);
-  const r = { format: RECEIPT_FORMAT, transfer_id: e.header.transfer_id, gate: e.header.gate, envelope_hash: envelopeHash(e), beneficiary_vasp: me.vasp_id, key_id: entry.key_id, result, reason, received_at: now } as Omit<Receipt, 'sig'>;
+  const r = { format: RECEIPT_FORMAT, transfer_id: e.header.transfer_id, gate: e.header.gate, envelope_hash: envelopeHash(e), beneficiary_vasp: me.vasp_id, key_id: entry.key_id, result, reason, ack, received_at: now } as Omit<Receipt, 'sig'>;
   return { ...r, sig: sign(null, Buffer.from(canonicalJson(r)), privKey('Ed25519', me.sig_priv, me.sig_pub)).toString('hex') };
 }
 

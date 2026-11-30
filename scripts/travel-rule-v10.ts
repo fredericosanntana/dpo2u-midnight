@@ -4,7 +4,7 @@
  *
  *   MIDNIGHT_NETWORK=preview npx tsx scripts/travel-rule-v10.ts <command> [options] [--plan]
  *
- * Commands (addresses from deployment-<net>-v9.json, gate must be codeVersion v12):
+ * Commands (addresses from deployment-<net>-v9.json, gate must be codeVersion v13):
  *   attest-self     ComplianceRegistry.attestCompliance for TRAVEL_RULE_SELF_COMPANY_ID
  *                   --score N (private) --threshold N --context LABEL --evidence HEX|LABEL
  *   issue-passport  PsavPassport.issuePassport, tier 0 (machine-only), one machine rule PASS
@@ -19,7 +19,11 @@
  *                   --sanctions-entries FILE (the signed snapshot's keyed entries, one per line; must produce its list_root)
  *                   --sanctions-pepper FILE (the snapshot's secret pepper, hex; no access for "other"; must open pepper_commit)
  *                   (signed list payload, docs/TRAVEL-RULE-DISCLOSURE.md; '-' reads it from stdin)
- *   release         releaseTransfer --transfer ID
+ *   passport-ack-key   PsavPassport.setAckKey --passport-id ID --key-commit HEX (issuer records the VASP's
+ *                      Travel Rule acknowledgement key commitment; scripts/travel-rule-payload.ts ack-keygen)
+ *   attest-ack-key     setAttestedVaspAckKey --vasp-id ID --key-commit HEX (owner vouches for an attested VASP without passport)
+ *   release         releaseTransfer --transfer ID --ack FILE (the beneficiary VASP's ACCEPTED receipt, or its
+ *                   "ack" object, from scripts/travel-rule-payload.ts open --ack-key; public data)
  *   grant           grantDisclosure --grant ID --transfer ID --supervisor ID --scope N --ttl SEC --purpose HEX|LABEL
  *   approve         approveDisclosure --grant ID   (approver key: DPO2U_APPROVER_SECRET on testnets,
  *                   --approver-secret-stdin on mainnet; never the owner secret)
@@ -48,6 +52,7 @@ import { encodeContractAddress, ContractState } from '@midnight-ntwrk/compact-ru
 import fs from 'node:fs';
 import { fromPayload, readEntries, treeForSignedRoot } from './lib/sanctions-list.js';
 import { readPepperFile } from './lib/transfer-queue.js';
+import { ackWitness, type TransferAckWitness } from './lib/transfer-ack.js';
 import { companyIdBytes } from './lib/institutions.js';
 import { parseQueuePayload, readPreimages, issueFromQueue, payloadDigest } from './lib/passport-queue.js';
 import { ZKConfigRegistry } from '@midnight-ntwrk/midnight-js-types';
@@ -74,7 +79,7 @@ const { values, positionals } = parseArgs({
     'approver-secret-stdin': { type: 'boolean', default: false }, 'as-owner': { type: 'boolean', default: false },
     'sanctions-list': { type: 'string' }, 'sanctions-entries': { type: 'string' }, 'sanctions-pepper': { type: 'string' }, 'min-issued-at': { type: 'string' }, 'from-queue': { type: 'string' }, 'passport-witness': { type: 'string' }, 'provider-id': { type: 'string' }, 'provider-key': { type: 'string' },
     score: { type: 'string' }, threshold: { type: 'string' }, context: { type: 'string' }, evidence: { type: 'string' },
-    'passport-id': { type: 'string' }, pack: { type: 'string' }, 'pack-version': { type: 'string' },
+    'passport-id': { type: 'string' }, 'vasp-id': { type: 'string' }, 'key-commit': { type: 'string' }, ack: { type: 'string' }, pack: { type: 'string' }, 'pack-version': { type: 'string' },
   },
 });
 
@@ -86,6 +91,7 @@ const readStdin = async () => { let s = ''; for await (const c of process.stdin)
 
 /** Arguments for the command, printable (hex) and as circuit values. */
 /** Set by issue-passport --from-queue: witnesses from the private preimages and the verdict the circuit must return. */
+let releaseAck: TransferAckWitness | undefined;
 let queueIssue: { witnesses: Record<string, unknown>; expectedVerdict: number; payloadSha256: string } | undefined;
 
 async function argsFor(c: Command): Promise<{ show: Record<string, unknown>; call: unknown[] }> {
@@ -115,7 +121,20 @@ async function argsFor(c: Command): Promise<{ show: Record<string, unknown>; cal
       need('witness-file'); need('sanctions-list'); need('sanctions-entries'); need('sanctions-pepper');
       return { show: { transfer_id: hex(t), policy_hash: hex(p), witness_file: values['witness-file'], sanctions_list: values['sanctions-list'], sanctions_entries: values['sanctions-entries'], sanctions_pepper: values['sanctions-pepper'] }, call: [t, p] };
     }
-    case 'release': { const t = idArg(need('transfer')); return { show: { transfer_id: hex(t) }, call: [t] }; }
+    case 'release': {
+      const t = idArg(need('transfer'));
+      const j = JSON.parse(fs.readFileSync(need('ack'), 'utf8'));
+      const ack = j.ack ?? j;
+      if (j.result && j.result !== 'ACCEPTED') throw new Error(`the receipt says ${j.result} (${j.reason ?? ''}): no release`);
+      if (ack.transfer_id !== hex(t)) throw new Error('the acknowledgement is for another transfer');
+      releaseAck = ackWitness(ack);
+      return { show: { transfer_id: hex(t), envelope_hash: ack.envelope_hash, ack_key: ack.key }, call: [t] };
+    }
+    case 'passport-ack-key': case 'attest-ack-key': {
+      const id = idArg(need(cmd === 'passport-ack-key' ? 'passport-id' : 'vasp-id')), k = need('key-commit').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(k)) throw new Error('--key-commit must be 32 bytes of hex (ack_key_commitment)');
+      return { show: { id: hex(id), key_commit: k }, call: [id, new Uint8Array(Buffer.from(k, 'hex'))] };
+    }
     case 'grant': {
       const g = idArg(need('grant')), t = idArg(need('transfer')), s = idArg(need('supervisor')), p = hashArg(need('purpose'));
       const exp = Math.floor(Date.now() / 1000) + Number(values.ttl ?? 3600);
@@ -201,7 +220,7 @@ async function main() {
     }
 
     let target: any;
-    if (cmd === 'attest-self' || cmd === 'issue-passport') {
+    if (cmd === 'attest-self' || cmd === 'issue-passport' || cmd === 'passport-ack-key') {
       const name = cmd === 'attest-self' ? 'ComplianceRegistry' : 'PsavPassport';
       const base = makeProviders(w, buildDir(ROOT, name), `${name}-v10`);
       const qw = queueIssue?.witnesses;
@@ -226,6 +245,7 @@ async function main() {
         sanctions_path: tree ? (x: any, key: bigint) => [x.privateState, tree.path(key)] : refuse('sanctions_path'),
         sanctions_list: list ? (x: any) => [x.privateState, list] : refuse('sanctions_list'),
         sanctions_pepper: pepper ? (x: any) => [x.privateState, pepper] : refuse('sanctions_pepper'),
+        transfer_ack: releaseAck ? (x: any) => [x.privateState, releaseAck] : refuse('transfer_ack'),
       })).c;
     }
 
@@ -248,7 +268,8 @@ async function main() {
     if (cmd === 'evaluate' || cmd === 'release') {
       const t = a.call[0] as Uint8Array;
       after.transfer = { status: Number(L.status.lookup(t)), fail_reason: Number(L.fail_reason.lookup(t)), policy_hash: hex(L.verdict_policy.lookup(t)),
-        sanctions: { list_root: hex(L.verdict_sanctions_root.lookup(t)), provider_id: hex(L.verdict_sanctions_provider.lookup(t)), valid_until: Number(L.verdict_sanctions_valid_until.lookup(t)) } };
+        sanctions: { list_root: hex(L.verdict_sanctions_root.lookup(t)), provider_id: hex(L.verdict_sanctions_provider.lookup(t)), valid_until: Number(L.verdict_sanctions_valid_until.lookup(t)) },
+        travel_rule_envelope: L.travel_rule_envelope.member(t) ? hex(L.travel_rule_envelope.lookup(t)) : null };
     }
     if (cmd === 'register-provider' || cmd === 'revoke-provider' || cmd === 'supersede-lists') {
       const id = a.call[0] as Uint8Array;

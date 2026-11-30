@@ -40,9 +40,9 @@ export type NetworkName = 'preview' | 'preprod' | 'mainnet';
  * redeploys it and the callers (agent, paymaster) refuse to use it.
  */
 export const CODE_VERSION = 'v10';
-export const V10_CONTRACTS: ReadonlySet<string> = new Set(['ComplianceRegistry', 'TravelRuleGate', 'ConsentRegistry', 'DataSubjectRights', 'PaymentGateway']);
-/** Contracts that moved past v10 on their own: TravelRuleGate v11 proves sanctions screening in-circuit, v12 keys it with the snapshot pepper (LGPD) and refuses superseded snapshots. */
-const LATER: Readonly<Record<string, string>> = { TravelRuleGate: 'v12' };
+export const V10_CONTRACTS: ReadonlySet<string> = new Set(['ComplianceRegistry', 'TravelRuleGate', 'ConsentRegistry', 'DataSubjectRights', 'PaymentGateway', 'PsavPassport']);
+/** Contracts that moved past v10 on their own: TravelRuleGate v11 proves sanctions screening in-circuit, v12 keys it with the snapshot pepper (LGPD) and refuses superseded snapshots, v13 releases only with the beneficiary VASP's signed acknowledgement of the Travel Rule payload; PsavPassport v11 records that acknowledgement key per passport. */
+const LATER: Readonly<Record<string, string>> = { TravelRuleGate: 'v13', PsavPassport: 'v11' };
 /** The codeVersion a current deployment entry of this contract must carry. */
 export const codeVersionOf = (name: string): string => LATER[name] ?? CODE_VERSION;
 export type NetCfg = { name: NetworkName; networkId: string; indexer: string; indexerWS: string; node: string; proofServer: string };
