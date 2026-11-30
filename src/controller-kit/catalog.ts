@@ -99,6 +99,14 @@ export const PURPOSES: Record<string, Purpose> = {
     retention: { pt: '5 anos após o encerramento da ordem', en: '5 years after the order is closed' },
     subjects: { pt: 'titulares das contas ou transferências alcançadas pela ordem', en: 'holders of the accounts or transfers the order covers' },
   },
+  issuer_controls: {
+    id: 'issuer_controls',
+    name: { pt: 'Registro de titulares e controles do emissor (resgate, transferência, congelamento, recuperação)', en: 'Holder register and issuer controls (redemption, transfer, freeze, clawback)' },
+    basis_lgpd: 'art. 7, II e V (obrigação legal; execução de contrato com o titular da conta)',
+    basis_gdpr: 'art. 6(1)(b) and (c) (contract; legal obligation)',
+    retention: { pt: '5 anos após o encerramento da conta (Lei 9.613/1998 art. 10)', en: '5 years after the account is closed (Brazil Law 9.613/1998 art. 10)' },
+    subjects: { pt: 'titulares de contas no registro do ativo', en: 'account holders in the asset register' },
+  },
   operations: {
     id: 'operations',
     name: { pt: 'Configuração e segurança do contrato', en: 'Contract configuration and security' },
@@ -184,6 +192,16 @@ export const RULES: Rule[] = [
   // ── LegalOrderRegistry ──
   { contracts: ['LegalOrderRegistry'], match: /^order_targets$/, location: 'chain', cls: 'pseudonymized', purpose: 'legal_orders', what: T('digest do alvo da ordem: hash(order_id, id da transferência ou conta)', 'order target digest: hash(order_id, transfer or account id)') },
   { contracts: ['LegalOrderRegistry'], match: /^order_/, location: 'chain', cls: 'not_personal', purpose: 'legal_orders', what: T('autoridade, hash com chave do documento, tipo, janela e estado da ordem', 'authority, keyed document hash, kind, window and status of the order') },
+
+  // ── IssuerControls ──
+  { contracts: ['IssuerControls'], match: /^(asset_id|passport|orders)$/, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('ativo e contratos de passaporte e ordens', 'asset and the passport and orders contracts') },
+  { contracts: ['IssuerControls'], match: /^(account_\w+|passport_bound|balance_commit)$/, location: 'chain', cls: 'pseudonymized', purpose: 'issuer_controls', what: T('tipo, commitment do titular e da identidade, PSAV, root de sanções e commitment do saldo por conta', 'kind, holder and identity commitment, PSAV, sanctions root and balance commitment per account') },
+  { contracts: ['IssuerControls'], match: /^request_\w+$/, location: 'chain', cls: 'pseudonymized', purpose: 'issuer_controls', what: T('tipo, contas, commitment do valor e estado do pedido de resgate ou transferência', 'kind, accounts, amount commitment and status of the redemption or transfer request') },
+  { contracts: ['IssuerControls'], match: /^(frozen|freeze_\w+|clawback_\w+)$/, location: 'chain', cls: 'pseudonymized', purpose: 'legal_orders', what: T('congelamento por conta e ordem, e conta, ordem, commitment do valor e estado da recuperação', 'freeze per account and order, and clawback account, order, amount commitment and status') },
+  { contracts: ['IssuerControls'], match: /^(supply_commit|sanctions_provider_\w+)$/, location: 'chain', cls: 'not_personal', purpose: 'issuer_controls', what: T('commitment da oferta total e metadados do provedor de sanções', 'total supply commitment and sanctions provider metadata') },
+  { contracts: ['IssuerControls'], match: /^(balance_opening|amount_opening|identity_opening)$/, location: 'private_input', cls: 'personal', purpose: 'issuer_controls', what: T('aberturas de saldo, valor e identidade do titular (só os commitments saem do circuito)', 'openings of the holder balance, amount and identity (only commitments leave the circuit)') },
+  { contracts: ['IssuerControls'], match: /^(holder_secret|next_salt|next_supply_salt|supply_opening)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo do titular, salts e abertura da oferta total', 'holder secret, salts and total supply opening') },
+  { contracts: ['IssuerControls'], match: /^(sanctions_list|sanctions_path)$/, location: 'private_input', cls: 'pseudonymized', purpose: 'issuer_controls', what: T('lista de sanções assinada e caminho Merkle, com entradas digest com chave (pepper)', 'signed sanctions list and Merkle path, entries are keyed digests (pepper)') },
 
   // ── registries without personal data ──
   { contracts: ['SolvencyRegistry', 'LegalSourceManifest', 'TrustStackRegistry', 'LgpdKitRegistry'], match: /./, location: 'chain', cls: 'not_personal', purpose: 'accountability', what: T('hashes, versões e vereditos de entidades, fontes legais ou kits', 'hashes, versions and verdicts of entities, legal sources or kits') },
