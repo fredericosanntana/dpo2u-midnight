@@ -10,10 +10,10 @@
  *   receipt  dpo2u.travel-rule-receipt/1   signed by the receiving VASP: ACCEPTED / REJECTED + reason
  *
  * Who sees what (LGPD/GDPR): the ledger, the agent queue, the gateway and any log see only the
- * envelope hash and the public header (transfer id, gate, the two VASP ids, the recipient key id).
- * Only the receiving VASP's private key opens the payload. Each party carries its four field values
- * and their blindings (TravelRuleGate.field_blinding), never the party salt, the same rule as a
- * disclosure grant. No amount, no score, no field outside the allowlist.
+ * envelope hash and the public header (transfer id, gate, the two VASP ids, the key ids).
+ * Only the receiving VASP's private key opens the payload. Each party carries its four plain values
+ * and its salt (needed to rebuild the salted name hash and the commitments). No amount, no score, no
+ * field outside the allowlist.
  *
  * Pure Node (node:crypto) + compact-runtime hashes; no network, no transaction.
  */
@@ -38,18 +38,18 @@ const sha256hex = (b: Buffer | string) => createHash('sha256').update(b).digest(
 export const DOCUMENT_TYPES = ['CPF', 'CNPJ', 'PASSPORT', 'NATIONAL_ID', 'LEI', 'TAX_ID'] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-/** One field as it opens against the chain: the value and that field's blinding. */
-export type Opening<T> = { value: T; blinding: string };
+/**
+ * One party as the receiving VASP needs it to rebuild the gate's party_root. The party salt is sent:
+ * the gateway salts name_hash with it, and the counterparty receives all four fields anyway (the
+ * "blindings only, never the salt" rule is for scoped disclosure grants, where a supervisor may see
+ * some fields and not others). The salt is random per party and per transfer.
+ */
 export type PartyData = {
-  /** IVMS101 nameIdentifier (legal name): primary = last name or legal entity name, secondary = given names. */
-  name: Opening<{ primary: string; secondary?: string }>;
-  /** The account or wallet address used in this transfer. */
-  account: Opening<string>;
-  /** National identification; value null when not given (the gate then holds the zero hash). The
-   *  blinding is always sent: the zero hash is committed like any other value. */
-  document: Opening<{ type: DocumentType; number: string; country?: string } | null>;
-  /** The party's VASP id (PsavPassport id), 32 bytes hex, as committed on chain. */
-  vasp: Opening<string>;
+  salt: string;                 // hex64, the party salt from the gate witness
+  name: string;                 // IVMS101 legal name as one string (natural person or legal entity), max 300
+  account: string;              // the account or wallet address used in this transfer
+  document: { type: DocumentType; number: string; country?: string } | null;  // null: not given (zero hash on chain)
+  vasp: string;                 // hex64, the party's VASP id (PsavPassport id) as committed on chain
 };
 export type Payload = {
   format: typeof PAYLOAD_FORMAT;
@@ -63,9 +63,7 @@ export type Payload = {
 
 const ALLOWED: Record<string, readonly string[]> = {
   payload: ['format', 'transfer_id', 'gate', 'originating_vasp', 'beneficiary_vasp', 'originator', 'beneficiary'],
-  party: ['name', 'account', 'document', 'vasp'],
-  opening: ['value', 'blinding'],
-  name: ['primary', 'secondary'],
+  party: ['salt', 'name', 'account', 'document', 'vasp'],
   document: ['type', 'number', 'country'],
 };
 function only(where: string, o: any, keys: readonly string[], errs: string[]) {
@@ -73,7 +71,7 @@ function only(where: string, o: any, keys: readonly string[], errs: string[]) {
   for (const k of Object.keys(o)) if (!keys.includes(k)) errs.push(`${where}.${k} is not an allowed field (data minimisation)`);
   return true;
 }
-const nonEmpty = (s: unknown) => typeof s === 'string' && s.trim().length > 0 && s.length <= 256;
+const nonEmpty = (s: unknown, max = 256) => typeof s === 'string' && s.trim().length > 0 && s.length <= max;
 
 /** Problems with a payload; empty when valid. Unknown fields anywhere are refused. */
 export function checkPayload(p: any): string[] {
@@ -84,26 +82,21 @@ export function checkPayload(p: any): string[] {
   for (const side of ['originator', 'beneficiary'] as const) {
     const q = p[side];
     if (!only(side, q, ALLOWED.party, e)) continue;
-    for (const f of ['name', 'account', 'document', 'vasp']) {
-      const o = q[f];
-      if (!only(`${side}.${f}`, o, ALLOWED.opening, e)) continue;
-      if (!HEX64.test(String(o.blinding))) e.push(`${side}.${f}.blinding must be 32 bytes of hex`);
-    }
-    if (q.name?.value !== undefined && only(`${side}.name.value`, q.name.value, ALLOWED.name, e)) {
-      if (!nonEmpty(q.name.value.primary)) e.push(`${side}.name.value.primary is required`);
-      if (q.name.value.secondary !== undefined && !nonEmpty(q.name.value.secondary)) e.push(`${side}.name.value.secondary must be a non-empty string`);
-    }
-    if (q.account && !nonEmpty(q.account.value)) e.push(`${side}.account.value is required`);
-    if (q.vasp && !HEX64.test(String(q.vasp.value))) e.push(`${side}.vasp.value must be the 32-byte VASP id`);
-    if (q.document && q.document.value !== null && only(`${side}.document.value`, q.document.value, ALLOWED.document, e)) {
-      if (!DOCUMENT_TYPES.includes(q.document.value.type)) e.push(`${side}.document.value.type must be one of ${DOCUMENT_TYPES.join(', ')}`);
-      if (!nonEmpty(q.document.value.number)) e.push(`${side}.document.value.number is required`);
-      if (q.document.value.country !== undefined && !/^[A-Z]{2}$/.test(q.document.value.country)) e.push(`${side}.document.value.country must be ISO 3166-1 alpha-2`);
+    if (!HEX64.test(String(q.salt)) || q.salt === ZERO32) e.push(`${side}.salt must be 32 non-zero bytes of hex`);
+    if (!nonEmpty(q.name, 300)) e.push(`${side}.name is required (FATF R.16), at most 300 characters`);
+    if (!nonEmpty(q.account)) e.push(`${side}.account is required`);
+    if (!HEX64.test(String(q.vasp))) e.push(`${side}.vasp must be the 32-byte VASP id`);
+    if (q.document === undefined) e.push(`${side}.document is required (null when not given)`);
+    else if (q.document !== null && only(`${side}.document`, q.document, ALLOWED.document, e)) {
+      if (!DOCUMENT_TYPES.includes(q.document.type)) e.push(`${side}.document.type must be one of ${DOCUMENT_TYPES.join(', ')}`);
+      if (!nonEmpty(q.document.number)) e.push(`${side}.document.number is required`);
+      if (q.document.country !== undefined && !/^[A-Z]{2}$/.test(q.document.country)) e.push(`${side}.document.country must be ISO 3166-1 alpha-2`);
     }
   }
   if (!e.length) {
-    if (p.originator.vasp.value !== p.originating_vasp) e.push('originator.vasp.value must equal originating_vasp');
-    if (p.beneficiary.vasp.value !== p.beneficiary_vasp) e.push('beneficiary.vasp.value must equal beneficiary_vasp');
+    if (p.originator.vasp !== p.originating_vasp) e.push('originator.vasp must equal originating_vasp');
+    if (p.beneficiary.vasp !== p.beneficiary_vasp) e.push('beneficiary.vasp must equal beneficiary_vasp');
+    if (p.originator.salt === p.beneficiary.salt) e.push('originator and beneficiary salts must differ');
   }
   return e;
 }
@@ -114,22 +107,23 @@ export function checkPayload(p: any): string[] {
 
 const nfkc = (s: string) => s.normalize('NFKC').trim();
 /**
- * The identifier hashes the gate holds as witnesses (name_hash, account_hash, doc_hash): sha256 of the
- * value normalized as the gateway does (docs/TRAVEL-RULE-DISCLOSURE.md): trim + NFKC; EVM addresses in
- * lowercase; document numbers with digits only; names with inner whitespace collapsed to one space.
- * A missing document is the zero hash.
+ * Normalization exactly as the gateway (DPO2U pilot-gateway, journey/midnight-transfer.ts party()):
+ * name: NFKC + trim + lowercase (inner whitespace kept); account: NFKC + trim, EVM 0x+40hex lowercased,
+ * anything else as sent (Solana stays case-sensitive); document: NFKC + trim, reduced to its digits when
+ * it is only digits and punctuation, otherwise as sent.
  */
 export const normalize = {
-  name: (n: { primary: string; secondary?: string }) => [n.primary, n.secondary].filter((x) => x !== undefined).map((x) => nfkc(x!).replace(/\s+/g, ' ')).join(', '),
+  name: (n: string) => nfkc(n).toLowerCase(),
   account: (a: string) => { const t = nfkc(a); return /^0x[0-9a-fA-F]{40}$/.test(t) ? t.toLowerCase() : t; },
-  document: (d: { number: string }) => nfkc(d.number).replace(/\D/g, ''),
+  document: (d: { number: string }) => { const t = nfkc(d.number); return /^[\d\p{P}\s]+$/u.test(t) ? t.replace(/\D/g, '') : t; },
 };
+/** name_hash = sha256(salt || utf8(norm(name))) (salted, gateway rule); account and document hashes are unsalted (screened against the list). */
 export function identifierHashes(q: PartyData): { name_hash: string; account_hash: string; doc_hash: string; vasp_id: string } {
   return {
-    name_hash: sha256hex(normalize.name(q.name.value)),
-    account_hash: sha256hex(normalize.account(q.account.value)),
-    doc_hash: q.document.value ? sha256hex(normalize.document(q.document.value)) : ZERO32,
-    vasp_id: q.vasp.value,
+    name_hash: sha256hex(Buffer.concat([Buffer.from(q.salt, 'hex'), Buffer.from(normalize.name(q.name), 'utf8')])),
+    account_hash: sha256hex(normalize.account(q.account)),
+    doc_hash: q.document ? sha256hex(normalize.document(q.document)) : ZERO32,
+    vasp_id: q.vasp,
   };
 }
 
@@ -144,19 +138,18 @@ export const FIELD_LABELS = { name: pad32('name'), account: pad32('account'), do
 export const fieldCommitBlinded = (v: string, blinding: string) => Buffer.from(persistentCommit(B32, u8(v), u8(blinding))).toString('hex');
 /** TravelRuleGate.root_of(c0..c3). */
 export const rootOf = (c: string[]) => Buffer.from(persistentHash(V4, c.map(u8))).toString('hex');
-/** TravelRuleGate.field_blinding(salt, label), for the sender who holds the party salt. */
+/** TravelRuleGate.field_blinding(salt, label). */
 export const fieldBlinding = (salt: string, label: Uint8Array) => Buffer.from(persistentHash(new CompactTypeVector(2, B32), [u8(salt), label])).toString('hex');
 
-/** The party root the gate stored (TravelRuleGate.party_root), recomputed from the payload's openings. */
-export function partyRoot(q: PartyData): string {
-  const h = identifierHashes(q);
-  return rootOf([
-    fieldCommitBlinded(h.name_hash, q.name.blinding), fieldCommitBlinded(h.account_hash, q.account.blinding),
-    fieldCommitBlinded(h.doc_hash, q.document.blinding), fieldCommitBlinded(h.vasp_id, q.vasp.blinding),
-  ]);
+/** TravelRuleGate.party_root(p) from the gate witness of one party (hashes + salt). */
+export function rootOfWitness(w: { name_hash: string; account_hash: string; doc_hash: string; vasp_id: string; salt: string }): string {
+  const c = (v: string, l: Uint8Array) => fieldCommitBlinded(v.toLowerCase(), fieldBlinding(w.salt, l));
+  return rootOf([c(w.name_hash, FIELD_LABELS.name), c(w.account_hash, FIELD_LABELS.account), c(w.doc_hash, FIELD_LABELS.document), c(w.vasp_id, FIELD_LABELS.vasp)]);
 }
+/** The party root the gate stored, recomputed from the payload's plain values and salt. */
+export const partyRoot = (q: PartyData) => rootOfWitness({ ...identifierHashes(q), salt: q.salt });
 
-/** Whether each party's openings reproduce the root the gate holds for this transfer. */
+/** Whether each party reproduces the root the gate holds for this transfer. */
 export function checkAgainstRoots(p: Payload, roots: { originator_root: string; beneficiary_root: string }) {
   return {
     originator: partyRoot(p.originator) === roots.originator_root.toLowerCase(),
@@ -165,20 +158,14 @@ export function checkAgainstRoots(p: Payload, roots: { originator_root: string; 
 }
 
 /**
- * The sender's side: openings for one party from the gate witness it already holds (identifier
- * hashes + party salt) and the raw values. Refuses values whose hashes differ from the witness, so a
- * payload never disagrees with what was proven.
+ * The sender's side: one party from the gate witness it already holds and the plain values. Refuses
+ * values whose hashes differ from the witness, so a payload never disagrees with what was proven.
  */
-export function partyFromWitness(raw: { name: { primary: string; secondary?: string }; account: string; document: { type: DocumentType; number: string; country?: string } | null },
+export function partyFromWitness(raw: { name: string; account: string; document: PartyData['document'] },
   w: { name_hash: string; account_hash: string; doc_hash: string; vasp_id: string; salt: string }): PartyData {
-  const q: PartyData = {
-    name: { value: raw.name, blinding: fieldBlinding(w.salt, FIELD_LABELS.name) },
-    account: { value: raw.account, blinding: fieldBlinding(w.salt, FIELD_LABELS.account) },
-    document: { value: raw.document, blinding: fieldBlinding(w.salt, FIELD_LABELS.document) },
-    vasp: { value: w.vasp_id.toLowerCase(), blinding: fieldBlinding(w.salt, FIELD_LABELS.vasp) },
-  };
+  const q: PartyData = { salt: w.salt.toLowerCase(), name: raw.name, account: raw.account, document: raw.document, vasp: w.vasp_id.toLowerCase() };
   const h = identifierHashes(q);
-  for (const k of ['name_hash', 'account_hash', 'doc_hash'] as const) if (h[k] !== w[k].toLowerCase()) throw new Error(`${k} of the raw value differs from the gate witness (normalization?)`);
+  for (const k of ['name_hash', 'account_hash', 'doc_hash'] as const) if (h[k] !== w[k].toLowerCase()) throw new Error(`${k} of the plain value differs from the gate witness (normalization?)`);
   return q;
 }
 

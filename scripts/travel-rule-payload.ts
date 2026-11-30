@@ -10,7 +10,7 @@
  *           -> payload.json (mode 600), signed receipt on stdout (ACCEPTED, or REJECTED ROOT_MISMATCH)
  *   verify-receipt --receipt r.json --envelope env.json --directory dir.json
  *
- * raw.json = { originator: { name: { primary, secondary? }, account, document: { type, number, country? } | null },
+ * raw.json = { originator: { name, account, document: { type, number, country? } | null },
  *              beneficiary: { ... } }: the plain values, private, mode 600, deleted after sealing (--keep
  * keeps it). The witness is the gate witness the agent already uses (hashes + party salts); the
  * values must hash to it, so the payload never disagrees with what the gate proved.

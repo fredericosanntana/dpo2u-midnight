@@ -10,7 +10,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   checkPayload, seal, open, envelopeHash, makeReceipt, verifyReceipt, generateVaspKeys, directoryEntry, loadVaspKeys,
-  partyFromWitness, rootOf, checkAgainstRoots, identifierHashes, fieldBlinding, fieldCommitBlinded, FIELD_LABELS, normalize,
+  partyFromWitness, rootOfWitness, checkAgainstRoots, identifierHashes, normalize,
   PAYLOAD_FORMAT, type Payload, type DirectoryEntry,
 } from '../src/travel-rule/payload.js';
 
@@ -20,22 +20,20 @@ const NOW = 1_800_000_000;
 const A = generateVaspKeys(h('vasp:A')), B = generateVaspKeys(h('vasp:B')), C = generateVaspKeys(h('vasp:C'));
 const DIR: DirectoryEntry[] = [A, B, C].map((k) => directoryEntry(k, NOW - 86400, NOW + 86400 * 365));
 
+// the gate witness as the gateway builds it (pilot-gateway journey/midnight-transfer.ts party())
 function witness(raw: any, vasp: string) {
-  return { name_hash: h(normalize.name(raw.name)), account_hash: h(normalize.account(raw.account)), doc_hash: raw.document ? h(normalize.document(raw.document)) : '0'.repeat(64), vasp_id: vasp, salt: rnd() };
+  const salt = rnd();
+  const name_hash = createHash('sha256').update(Buffer.concat([Buffer.from(salt, 'hex'), Buffer.from(raw.name.normalize('NFKC').trim().toLowerCase(), 'utf8')])).digest('hex');
+  return { name_hash, account_hash: h(normalize.account(raw.account)), doc_hash: raw.document ? h(normalize.document(raw.document)) : '0'.repeat(64), vasp_id: vasp, salt };
 }
-const RAW_O = { name: { primary: 'Silva', secondary: 'Maria  Clara' }, account: '0xAbCdEf0000000000000000000000000000000001', document: { type: 'CPF' as const, number: '123.456.789-09', country: 'BR' } };
-const RAW_B = { name: { primary: 'ACME Pagamentos Ltda' }, account: 'GBENEFICIARYSTELLARADDRESS', document: null };
+const RAW_O = { name: 'Maria  Clara Silva', account: '0xAbCdEf0000000000000000000000000000000001', document: { type: 'CPF' as const, number: '123.456.789-09', country: 'BR' } };
+const RAW_B = { name: 'ACME Pagamentos Ltda', account: 'GBENEFICIARYSTELLARADDRESS', document: null };
 const WO = witness(RAW_O, A.vasp_id), WB = witness(RAW_B, B.vasp_id);
 const P: Payload = {
   format: PAYLOAD_FORMAT, transfer_id: h('transfer:1'), gate: h('gate'), originating_vasp: A.vasp_id, beneficiary_vasp: B.vasp_id,
   originator: partyFromWitness(RAW_O, WO), beneficiary: partyFromWitness(RAW_B, WB),
 };
-// what TravelRuleGate.party_root stored for these witnesses (field_commit(v, salt, label), root_of)
-const rootFromWitness = (w: typeof WO) => {
-  const c = (v: string, l: Uint8Array) => fieldCommitBlinded(v, fieldBlinding(w.salt, l));
-  return rootOf([c(w.name_hash, FIELD_LABELS.name), c(w.account_hash, FIELD_LABELS.account), c(w.doc_hash, FIELD_LABELS.document), c(w.vasp_id, FIELD_LABELS.vasp)]);
-};
-const ROOTS = { originator_root: rootFromWitness(WO), beneficiary_root: rootFromWitness(WB) };
+const ROOTS = { originator_root: rootOfWitness(WO), beneficiary_root: rootOfWitness(WB) };
 
 describe('travel rule payload between VASPs', () => {
   it('seal -> open round trip; the opened payload reproduces the gate roots', () => {
@@ -49,13 +47,15 @@ describe('travel rule payload between VASPs', () => {
   it('the envelope shows only the public header: no name, account, document or blinding in clear', () => {
     const e = seal(P, A, DIR, NOW);
     const s = JSON.stringify(e);
-    for (const leak of ['Silva', 'Maria', '0xabcdef', '0xAbCdEf', '12345678909', 'ACME', 'GBENEFICIARY', P.originator.name.blinding, WO.salt]) assert.ok(!s.includes(leak), leak);
+    for (const leak of ['Silva', 'Maria', '0xabcdef', '0xAbCdEf', '12345678909', 'ACME', 'GBENEFICIARY', WO.salt, WB.salt]) assert.ok(!s.includes(leak), leak);
     assert.deepEqual(Object.keys(e.header).sort(), ['created_at', 'beneficiary_vasp', 'format', 'gate', 'originating_vasp', 'recipient_key_id', 'sender_key_id', 'transfer_id'].sort());
   });
 
   it('a changed field no longer opens against the roots', () => {
     const forged = structuredClone(P);
-    forged.originator.account.value = '0xabcdef0000000000000000000000000000000002';
+    forged.originator.account = '0xabcdef0000000000000000000000000000000002';
+    assert.deepEqual(checkAgainstRoots(forged, ROOTS), { originator: false, beneficiary: true });
+    forged.originator = { ...P.originator, name: 'Maria Clara Silva' };   // inner whitespace is not collapsed
     assert.deepEqual(checkAgainstRoots(forged, ROOTS), { originator: false, beneficiary: true });
     const swapped = { ...P, originator: P.beneficiary, beneficiary: P.originator };
     assert.deepEqual(checkAgainstRoots(swapped as Payload, ROOTS), { originator: false, beneficiary: false });
@@ -76,7 +76,9 @@ describe('travel rule payload between VASPs', () => {
   it('allowlist: extra fields, missing name, bad VASP binding are refused (data minimisation)', () => {
     assert.match(checkPayload({ ...P, amount_cents: 100 }).join(), /amount_cents is not an allowed field/);
     assert.match(checkPayload({ ...P, originator: { ...P.originator, birth_date: '1990-01-01' } }).join(), /birth_date/);
-    assert.match(checkPayload({ ...P, originator: { ...P.originator, name: { ...P.originator.name, value: { primary: ' ' } } } }).join(), /primary is required/);
+    assert.match(checkPayload({ ...P, originator: { ...P.originator, name: ' ' } }).join(), /name is required/);
+    assert.match(checkPayload({ ...P, originator: { ...P.originator, document: undefined } }).join(), /document is required/);
+    assert.match(checkPayload({ ...P, beneficiary: { ...P.beneficiary, salt: P.originator.salt } }).join(), /salts must differ/);
     assert.match(checkPayload({ ...P, originating_vasp: C.vasp_id }).join(), /originating_vasp/);
     assert.throws(() => seal({ ...P, amount_cents: 1 } as any, A, DIR, NOW), /payload invalid/);
     assert.throws(() => seal(P, B, DIR, NOW), /only the originating VASP/);
@@ -84,8 +86,13 @@ describe('travel rule payload between VASPs', () => {
 
   it('the sender cannot put values that differ from the gate witness', () => {
     assert.throws(() => partyFromWitness({ ...RAW_O, account: '0xabcdef0000000000000000000000000000000009' }, WO), /account_hash/);
-    // normalization: case of an EVM address and document punctuation do not matter
-    assert.doesNotThrow(() => partyFromWitness({ ...RAW_O, account: RAW_O.account.toLowerCase(), document: { ...RAW_O.document, number: '12345678909' } }, WO));
+    // gateway normalization: EVM address case, document punctuation and name case do not matter;
+    // a non-numeric document and a non-EVM account stay as sent
+    assert.doesNotThrow(() => partyFromWitness({ ...RAW_O, name: ' MARIA  CLARA SILVA ', account: RAW_O.account.toLowerCase(), document: { ...RAW_O.document, number: '12345678909' } }, WO));
+    assert.equal(normalize.document({ number: 'AB-123' }), 'AB-123');
+    assert.equal(normalize.account('GBenef'), 'GBenef');
+    // name_hash is salted with the party salt
+    assert.notEqual(identifierHashes({ ...P.originator, salt: rnd() }).name_hash, WO.name_hash);
   });
 
   it('directory: expired or rotated keys refuse; a sealed envelope keeps opening under its own key', () => {
