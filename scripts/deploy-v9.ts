@@ -31,6 +31,11 @@
  * generating while the deploy runs, so this slightly UNDER-states the fee; it is a measurement for
  * cost planning, not an exact fee.
  * Builds come from build/ (bash scripts/compile.sh, compactc 0.36.0).
+ *
+ * Controller kit (LGPD/GDPR, docs/CONTROLLER-KIT.md): on mainnet the deploy refuses to start unless
+ * DPO2U_CONTROLLER_KIT points at a kit directory signed by the DPO whose public key is DPO2U_DPO_PUBKEY,
+ * and the kit covers every contract of this run with its current source and data classification.
+ * Other networks check it when both variables are set and only warn when they are not.
  */
 import 'dotenv/config';
 import fs from 'node:fs';
@@ -45,6 +50,7 @@ import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, du
 import { ownerSecret, ownerCommit, approverCommit } from './owner.js';
 import { encodeContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { institutionGateInputs, institutionGate, recordInstitutionGate, companyIdBytes } from './lib/institutions.js';
+import { controllerKitGate } from './lib/controller-kit-gate.js';
 
 // @ts-expect-error WebSocket polyfill for graphql-ws in Node
 globalThis.WebSocket = WebSocket;
@@ -73,6 +79,8 @@ const CONTRACTS: Record<string, (c: ArgCtx) => unknown[]> = {
       companyIdBytes(self), approverCommit(c.mod, c.net, c.secret),
     ];
   },
+  // approver_commit as for the gate: the same DPO/compliance key approves disclosures and orders.
+  LegalOrderRegistry: (c) => [approverCommit(c.mod, c.net, c.secret)],
   ConsentRegistry: () => [],
   DataSubjectRights: () => [],
   DataAuditLog: () => [],
@@ -116,6 +124,9 @@ function witnessesFor(name: string, secret: Uint8Array) {
 
 async function main() {
   const net = networkConfig();
+  // Before any key or wallet: no mainnet deploy without the DPO-signed controller kit.
+  const kitNote = controllerKitGate(ROOT, net.name, names, process.env);
+  console.log(`[deploy] controller kit: ${kitNote}`);
   const secret = ownerSecret(masterSeedHex(), net.name);
   const OUT = path.join(ROOT, `deployment-${net.name}-v9.json`);
   const out = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { network: net.name, ledger: 'v9', contracts: {} };

@@ -17,6 +17,7 @@ import * as Passport from '../build/PsavPassport/contract/index.js';
 import * as Registry from '../build/ComplianceRegistry/contract/index.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './lib/sim-cross-contract.js';
 import { newProviderKey, signSanctionsList, SanctionsTree, newPepper, pepperCommitment, keyedEntries } from './lib/sanctions-list.js';
+import { newAckKey, signAck, ackWitness } from './lib/transfer-ack.js';
 import { DisclosureGovernance, type DataSource, type Field, type Party as P } from '../src/disclosure/governance.js';
 import { buildPack, verifyPack, type Attestation } from '../src/evidence/pack.js';
 
@@ -65,10 +66,13 @@ const contract = new Contract<PS>({
   transfer_amount: (c: any) => [c.privateState, c.privateState.amount], sanctions_path: (c: any, key: bigint) => [c.privateState, TREE.path(key)],
   owner_secret: (c: any) => [c.privateState, OWNER], approver_secret: (c: any) => [c.privateState, APPROVER],
   sanctions_list: (c: any) => [c.privateState, LIST], sanctions_pepper: (c: any) => [c.privateState, PEPPER],
+  // v13: the beneficiary VASP's signed acknowledgement of the payload (fictitious key, fixed envelope hash)
+  transfer_ack: (c: any, tid: Uint8Array) => [c.privateState, ackWitness(signAck({ pureCircuits } as any, ACK.sk, { transfer_id: Buffer.from(tid).toString('hex'), envelope_hash: 'e7'.repeat(32), originator_root: Buffer.from(c.ledger.originator_root.lookup(tid)).toString('hex') }))],
 } as any);
 // Sanctions list: a fictitious provider signs one snapshot (indexed tree of entry hashes), valid one day.
 const PROVIDER = new Uint8Array(32).fill(0xaa);
 const providerKey = newProviderKey();
+const ACK = newAckKey(); // fictitious beneficiary VASP acknowledgement key (v13)
 // v12: entries are keyed with the snapshot's secret pepper (no bare sha256 of an identifier).
 const PEPPER = newPepper();
 const TREE = new SanctionsTree(keyedEntries(PEPPER, ['11'.repeat(32)]));
@@ -91,6 +95,7 @@ const t2: PS = { o: party('orig-2', false, 'vasp:example'), b: party('benef-2', 
 const t3: PS = { o: party('orig-3', true, 'vasp:example'), b: party('benef-3', true, PASSPORT_VASP), amount: 250_000n };
 await run(t1, (c) => contract.circuits.registerSanctionsProvider(c, PROVIDER, providerKey.pk));
 await run(t1, (c) => contract.circuits.attestVasp(c, b32(COUNTERPARTY)));
+await run(t1, (c) => contract.circuits.setAttestedVaspAckKey(c, b32(COUNTERPARTY), pureCircuits.ack_key_commitment(ACK.pk)));
 const ids = { pass: b32('transfer-PASS-001'), fail: b32('transfer-FAIL-002'), passport: b32('transfer-PASSPORT-003') };
 const v1 = await run(t1, (c) => contract.circuits.evaluateTransfer(c, ids.pass, POLICY));
 const v2 = await run(t2, (c) => contract.circuits.evaluateTransfer(c, ids.fail, POLICY));
