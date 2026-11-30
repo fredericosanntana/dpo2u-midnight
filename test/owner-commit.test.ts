@@ -16,8 +16,8 @@ const NAMES = fs.readdirSync(path.join(ROOT, 'compact')).filter((f) => f.endsWit
 const hex = (u: Uint8Array) => Buffer.from(u).toString('hex');
 
 describe('owner_commitment: one tag per contract', () => {
-  it('covers all 16 contracts, and the same secret gives 16 different commits', async () => {
-    assert.equal(NAMES.length, 16);
+  it('covers every contract in compact/, and the same secret gives a different commit in each', async () => {
+    assert.ok(NAMES.length >= 17, `only ${NAMES.length} contracts found in compact/`);
     const secret = b32('the-same-secret-everywhere');
     const commits = new Map<string, string>();
     for (const n of NAMES) {
