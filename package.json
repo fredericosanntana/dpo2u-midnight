@@ -60,6 +60,7 @@
     "@midnight-ntwrk/wallet-sdk-hd": "4.0.0",
     "@midnight-ntwrk/wallet-sdk-shielded": "4.0.0",
     "@midnight-ntwrk/wallet-sdk-unshielded-wallet": "4.0.0",
+    "@solana/web3.js": "^1.98.4",
     "dotenv": "^16.4.0",
     "level": "^8.0.0",
     "pino": "^9.0.0",
@@ -67,10 +68,10 @@
     "ws": "^8.19.0"
   },
   "devDependencies": {
-    "typescript": "^5.9.3",
-    "tsx": "^4.21.0",
     "@types/node": "^22.0.0",
-    "@types/ws": "^8.18.1"
+    "@types/ws": "^8.18.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "@midnight-ntwrk/ledger-v8": "8.1.0",
