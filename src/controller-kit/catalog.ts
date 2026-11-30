@@ -91,6 +91,14 @@ export const PURPOSES: Record<string, Purpose> = {
     retention: { pt: '5 anos após o pagamento (registro fiscal e contábil)', en: '5 years after payment (tax and accounting records)' },
     subjects: { pt: 'donos de agentes e carteiras quando pessoas naturais', en: 'owners of agents and wallets who are natural persons' },
   },
+  legal_orders: {
+    id: 'legal_orders',
+    name: { pt: 'Cumprimento de ordens judiciais e administrativas', en: 'Compliance with court and administrative orders' },
+    basis_lgpd: 'art. 7, II e VI (obrigação legal; exercício regular de direitos em processo)',
+    basis_gdpr: 'art. 6(1)(c) (legal obligation)',
+    retention: { pt: '5 anos após o encerramento da ordem', en: '5 years after the order is closed' },
+    subjects: { pt: 'titulares das contas ou transferências alcançadas pela ordem', en: 'holders of the accounts or transfers the order covers' },
+  },
   operations: {
     id: 'operations',
     name: { pt: 'Configuração e segurança do contrato', en: 'Contract configuration and security' },
@@ -172,6 +180,10 @@ export const RULES: Rule[] = [
   { contracts: ['ComplianceEscrow', 'ComplianceEscrowV2'], match: /^(escrow_use_cases|escrow_status|escrow_evidence|used_contexts)$/, location: 'chain', cls: 'not_personal', purpose: 'agents_payments', what: T('caso de uso, estado e hash de evidência do escrow', 'escrow use case, status and evidence hash') },
   { contracts: ['FeeDistributor'], match: /^lp_shares$/, location: 'chain', cls: 'pseudonymized', purpose: 'agents_payments', what: T('cotas por endereço de provedor de liquidez', 'shares per liquidity-provider address') },
   { contracts: ['PaymentGateway'], match: /^delegated_night$/, location: 'chain', cls: 'pseudonymized', purpose: 'agents_payments', what: T('NIGHT delegado por endereço', 'NIGHT delegated per address') },
+
+  // ── LegalOrderRegistry ──
+  { contracts: ['LegalOrderRegistry'], match: /^order_targets$/, location: 'chain', cls: 'pseudonymized', purpose: 'legal_orders', what: T('digest do alvo da ordem: hash(order_id, id da transferência ou conta)', 'order target digest: hash(order_id, transfer or account id)') },
+  { contracts: ['LegalOrderRegistry'], match: /^order_/, location: 'chain', cls: 'not_personal', purpose: 'legal_orders', what: T('autoridade, hash com chave do documento, tipo, janela e estado da ordem', 'authority, keyed document hash, kind, window and status of the order') },
 
   // ── registries without personal data ──
   { contracts: ['SolvencyRegistry', 'LegalSourceManifest', 'TrustStackRegistry', 'LgpdKitRegistry'], match: /./, location: 'chain', cls: 'not_personal', purpose: 'accountability', what: T('hashes, versões e vereditos de entidades, fontes legais ou kits', 'hashes, versions and verdicts of entities, legal sources or kits') },
