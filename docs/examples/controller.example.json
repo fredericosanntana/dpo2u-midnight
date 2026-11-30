@@ -1,0 +1,13 @@
+{
+  "controller": { "name": "Example PSAV Ltda", "country": "BR", "registration": "CNPJ 00.000.000/0001-00 (fictitious)", "contact": "privacidade@example.com" },
+  "dpo": { "name": "Encarregado de exemplo", "contact": "dpo@example.com" },
+  "operator": { "name": "DPO2U", "country": "BR", "contact": "contato@dpo2u.com" },
+  "hosting": [
+    { "system": "gateway, agent and proof server", "country": "DE" },
+    { "system": "party data vault", "country": "BR" }
+  ],
+  "counterparty_countries": ["BR", "PT", "US"],
+  "foreign_regulator_countries": [],
+  "mechanisms": { "DE": "anpd_scc", "PT": "anpd_scc", "US": "anpd_scc" },
+  "rights_channel": "https://example.com/privacidade/pedidos"
+}
