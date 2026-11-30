@@ -105,7 +105,7 @@ describe('E3: passport from the gateway queue', () => {
     fs.writeFileSync(path.join(d, 'q.json'), JSON.stringify(payloadFor()));
     fs.writeFileSync(path.join(d, 'pre.json'), JSON.stringify(PRE), { mode: 0o600 });
     const a = (n: number) => n.toString(16).padStart(64, '0');
-    fs.writeFileSync(path.join(d, 'dep.json'), JSON.stringify({ contracts: { TravelRuleGate: { contractAddress: a(1), codeVersion: 'v12', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } }));
+    fs.writeFileSync(path.join(d, 'dep.json'), JSON.stringify({ contracts: { TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } }));
     const out = execFileSync(process.execPath, ['--import', 'tsx', path.join(ROOT, 'scripts', 'travel-rule-v10.ts'), 'issue-passport', '--from-queue', path.join(d, 'q.json'), '--passport-witness', path.join(d, 'pre.json'), '--deployment', path.join(d, 'dep.json'), '--plan'], { cwd: ROOT, env: { ...process.env, MIDNIGHT_NETWORK: 'preview' } }).toString();
     const plan = JSON.parse(out).plan;
     assert.equal(plan.circuit, 'issuePassport');
@@ -198,7 +198,13 @@ describe('E6 daemon: Travel Rule items from the gateway', () => {
     assert.throws(() => parseTransferItem({ ...item, policy_hash: '0'.repeat(64) }), /not zero/);
     assert.throws(() => parseTransferItem({ ...item, witness_ref: 'other.json' }), /witness_ref/);
     assert.throws(() => parseTransferItem({ ...item, sanctions_list: undefined }), /sanctions_list/);
-    assert.equal(parseReleaseItem({ institution: 'client-abc', transfer_id: tid }).transferIdHex, tid);
+    const ack = { transfer_id: tid, envelope_hash: 'e7'.repeat(32), originator_root: 'ab'.repeat(32), key: { x: '1', y: '2' }, signature: { announcement: { x: '3', y: '4' }, response: '5' } };
+    const rel = parseReleaseItem({ institution: 'client-abc', transfer_id: tid, ack });
+    assert.equal(rel.transferIdHex, tid);
+    assert.equal(rel.ack.signature.response, 5n);
+    assert.throws(() => parseReleaseItem({ institution: 'client-abc', transfer_id: tid }), /ack/);
+    assert.throws(() => parseReleaseItem({ institution: 'client-abc', transfer_id: tid, ack: { ...ack, transfer_id: 'cd'.repeat(32) } }), /another transfer/);
+    assert.throws(() => parseReleaseItem({ institution: 'client-abc', transfer_id: tid, ack: { ...ack, key: { x: 'one', y: '2' } } }), /decimal/);
   });
 
   it('witness file: regular, no access for other, salts non-zero and distinct; dropped after use', () => {
@@ -247,8 +253,8 @@ describe('E6: one TravelRuleGate per institution', () => {
   it('recorded under institutions.<id>; travel-rule-v10 --institution reads that gate with the shared callees', () => {
     const a = (n: number) => n.toString(16).padStart(64, '0');
     const dep: any = { network: 'preview', contracts: { PsavPassport: { contractAddress: a(2) }, ComplianceRegistry: { contractAddress: a(3) },
-      TravelRuleGate: { contractAddress: a(1), codeVersion: 'v12', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } };
-    recordInstitutionGate(dep, 'vasp-alpha', { contractAddress: a(9), codeVersion: 'v12', accessControl: 'owner-v2', links: { PsavPassport: a(2), ComplianceRegistry: a(3) }, institution: 'vasp-alpha' });
+      TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } };
+    recordInstitutionGate(dep, 'vasp-alpha', { contractAddress: a(9), codeVersion: 'v13', accessControl: 'owner-v2', links: { PsavPassport: a(2), ComplianceRegistry: a(3) }, institution: 'vasp-alpha' });
     assert.equal(institutionGate(dep, 'vasp-alpha').contractAddress, a(9));
     const f = path.join(tmp(), 'dep.json'); fs.writeFileSync(f, JSON.stringify(dep));
     const g = readGateDeployment(ROOT, 'preview', f, 'vasp-alpha');

@@ -193,6 +193,7 @@ type Contracts = { cr: any; escrow: any; pg: any; fd: any; trust: any; legal: an
 
 // Private data of the transfer being evaluated (set per item from the ephemeral witness file, cleared after).
 let transferWitness: { o: unknown; b: unknown; amount: bigint; list: unknown; tree: SanctionsTree; pepper: Uint8Array } | undefined;
+let releaseAck: import('./lib/transfer-ack.js').TransferAckWitness | undefined;
 const tw = (k: 'o' | 'b' | 'amount' | 'list' | 'pepper', name: string) => (x: any) => {
   if (!transferWitness) throw new Error(`witness ${name}: no transfer being evaluated`);
   return [x.privateState, transferWitness[k]];
@@ -203,6 +204,10 @@ const gateWitnessesFor = (secret: Uint8Array) => ({
   originator_data: tw('o', 'originator_data'), beneficiary_data: tw('b', 'beneficiary_data'),
   transfer_amount: tw('amount', 'transfer_amount'), sanctions_list: tw('list', 'sanctions_list'),
   sanctions_pepper: tw('pepper', 'sanctions_pepper'),
+  transfer_ack: (x: any) => {
+    if (!releaseAck) throw new Error('witness transfer_ack: no release in progress');
+    return [x.privateState, releaseAck];
+  },
   sanctions_path: (x: any, key: bigint) => {
     if (!transferWitness) throw new Error('witness sanctions_path: no transfer being evaluated');
     return [x.privateState, transferWitness.tree.path(key)];
@@ -352,7 +357,9 @@ async function attestItem(c: Contracts, item: QueueItem) {
   if (type === 'travel_rule_release') {
     const t = parseReleaseItem(item);
     const g = await c.gate(t.institution);
-    const r = await g.c.callTx.releaseTransfer(t.transferId);
+    releaseAck = t.ack;
+    let r: any;
+    try { r = await g.c.callTx.releaseTransfer(t.transferId); } finally { releaseAck = undefined; }
     const L = await g.read();
     return { kind: 'travel_rule_release', key: `${t.transferIdHex}:release`, public: r?.public ?? {}, extra: { institution: t.institution, transfer_id: t.transferIdHex, status: Number(L.status.lookup(t.transferId)) } };
   }

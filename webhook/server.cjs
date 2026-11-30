@@ -270,7 +270,15 @@ function enqueueJourney(res, ev) {
     if (!INSTITUTION.test(String(ev.institution))) return bad('institution must be the gateway clientId (a-z, 0-9, "-")');
     const t = String(ev.transfer_id || '').toLowerCase();
     if (!HEX64.test(t)) return bad('transfer_id must be 64-hex');
-    if (ev.kind === 'travel_rule_release') item = { type: 'travel_rule_release', institution: ev.institution, transfer_id: t };
+    if (ev.kind === 'travel_rule_release') {
+      // v13: the beneficiary VASP's signed acknowledgement (public: hashes, a Jubjub key, a signature; no personal data).
+      const a = ev.ack, DEC = /^\d+$/;
+      if (!a || String(a.transfer_id).toLowerCase() !== t || !HEX64.test(String(a.envelope_hash)) || !HEX64.test(String(a.originator_root))
+        || ![a.key?.x, a.key?.y, a.signature?.announcement?.x, a.signature?.announcement?.y, a.signature?.response].every((x) => DEC.test(String(x)))) return bad('ack must be the beneficiary VASP acknowledgement for this transfer');
+      item = { type: 'travel_rule_release', institution: ev.institution, transfer_id: t,
+        ack: { transfer_id: t, envelope_hash: a.envelope_hash, originator_root: a.originator_root, key: { x: String(a.key.x), y: String(a.key.y) },
+          signature: { announcement: { x: String(a.signature.announcement.x), y: String(a.signature.announcement.y) }, response: String(a.signature.response) } } };
+    }
     else {
       const ph = String(ev.policy_hash || '').toLowerCase();
       if (!HEX64.test(ph) || /^0+$/.test(ph)) return bad('policy_hash must be 64-hex, not zero');

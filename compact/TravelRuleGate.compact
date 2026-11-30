@@ -20,8 +20,9 @@ import CompactStandardLibrary;
 //      commitments (roots). Owner-gated because the verdict is final and the witnesses (incl.
 //      the screening paths) are the VASP's: anyone else knowing a transfer_id could otherwise
 //      front-run it with forged data.
-//   2. releaseTransfer(transfer_id): reverts unless verdict == PASS and the VASP is attested in
-//      the ComplianceRegistry. Sets status 3=RELEASED.
+//   2. releaseTransfer(transfer_id): reverts unless verdict == PASS, the VASP is attested in the
+//      ComplianceRegistry and the beneficiary VASP acknowledged the Travel Rule payload (v13, below).
+//      Sets status 3=RELEASED.
 //   3. grantDisclosure(..., purpose_hash): owner (VASP) REQUESTS a scoped, expiring access grant
 //      for a supervisor, with the hash of its purpose / legal basis (grant_purpose). The grant is
 //      inactive until approveDisclosure(grant_id) by a separate approver (approver_secret, e.g.
@@ -67,6 +68,19 @@ import CompactStandardLibrary;
 //   without the pepper. The pepper goes to the gate operator (and to a supervisor on a disclosure
 //   request) under contract, never into a queue item, the ledger or a log. The verdict records
 //   pepper_commit, so a supervisor can check the pepper it was given is the one behind the verdict.
+//
+// PAYLOAD ACKNOWLEDGEMENT (v13, FATF R.16): the originator and beneficiary data go from this VASP to
+//   the beneficiary VASP off chain, encrypted for it (src/travel-rule/payload.ts). The beneficiary VASP
+//   checks them against originator_root / beneficiary_root and signs (Schnorr/Jubjub)
+//   ack_message(transfer_id, envelope_hash, originator_root). releaseTransfer takes that signature as
+//   the witness transfer_ack and verifies it against the beneficiary VASP's key: the commitment its
+//   PsavPassport issuer recorded (passport.ackKeyCommitOf, passport valid), or, for a VASP this owner
+//   attested without a passport, the commitment the owner recorded (setAttestedVaspAckKey; weaker:
+//   the owner vouches). Required on every release, whatever the amount: the EU transfer-of-funds rule
+//   has no threshold, and a per-transfer "above threshold" flag would publish a bit about the amount.
+//   On release the gate records travel_rule_envelope[transfer_id] = envelope_hash (a hash of
+//   ciphertext, no personal data). evaluateTransfer records beneficiary_vasp[transfer_id] (already
+//   public in its transaction).
 //
 // REASON CODES: 0 none, 1 missing required party info, 2 missing originator id above
 //   threshold, 3 counterparty VASP not attested, 4 sanctions list hit (proven against the signed list).
@@ -115,10 +129,18 @@ witness sanctions_list(): SanctionsList;
 witness sanctions_pepper(): Bytes<32>;
 witness owner_secret(): Bytes<32>;
 witness approver_secret(): Bytes<32>;
+// The beneficiary VASP's signed acknowledgement of the Travel Rule payload (PAYLOAD ACKNOWLEDGEMENT).
+struct TransferAck {
+  envelope_hash: Bytes<32>;
+  key: JubjubPoint;
+  signature: JubjubSchnorrSignature;
+}
+witness transfer_ack(transfer_id: Bytes<32>): TransferAck;
 
 // Interfaces of the linked contracts (only the circuits this gate calls).
 contract PsavPassport {
   circuit isValid(passport_id: Bytes<32>): Boolean;
+  circuit ackKeyCommitOf(passport_id: Bytes<32>): Bytes<32>;
 }
 contract ComplianceRegistry {
   circuit hasAttestation(company_id: Bytes<32>): Uint<8>;
@@ -150,6 +172,9 @@ export ledger sanctions_provider_min_issued_at: Map<Bytes<32>, Uint<64>>;
 export ledger total_pass: Counter;
 export ledger total_fail: Counter;
 export ledger total_released: Counter;
+export ledger beneficiary_vasp: Map<Bytes<32>, Bytes<32>>;
+export ledger attested_vasp_ack_commit: Map<Bytes<32>, Bytes<32>>;
+export ledger travel_rule_envelope: Map<Bytes<32>, Bytes<32>>;
 
 export ledger grant_transfer: Map<Bytes<32>, Bytes<32>>;
 export ledger grant_supervisor: Map<Bytes<32>, Bytes<32>>;
@@ -317,6 +342,24 @@ export circuit attestVasp(vasp_id: Bytes<32>): [] {
   attested_vasps.insert(disclose(vasp_id));
 }
 
+// Commitment to a Travel Rule acknowledgement key (the message is ack_message below).
+export pure circuit ack_key_commitment(key: JubjubPoint): Bytes<32> {
+  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/vasp-ack-key/v1"), persistentHash<JubjubPoint>(key)]);
+}
+// What the beneficiary VASP signs: this transfer, the envelope it received, and the originator root
+// it checked the payload against (unique per transfer: salted).
+export pure circuit ack_message(transfer_id: Bytes<32>, envelope_hash: Bytes<32>, originator_root_: Bytes<32>): Vector<4, Field> {
+  return [transientHash<Bytes<32>>(pad(32, "dpo2u/travel-rule-ack/v1")), transientHash<Bytes<32>>(transfer_id), transientHash<Bytes<32>>(envelope_hash), transientHash<Bytes<32>>(originator_root_)];
+}
+
+// Owner only. Acknowledgement key for a VASP this owner attests without a PsavPassport (the owner
+// vouches). Counts at release only while the VASP is in attested_vasps.
+export circuit setAttestedVaspAckKey(vasp_id: Bytes<32>, key_commit: Bytes<32>): [] {
+  assert_owner();
+  assert(key_commit != default<Bytes<32>>, "Acknowledgement key commitment must not be zero");
+  attested_vasp_ack_commit.insert(disclose(vasp_id), disclose(key_commit));
+}
+
 export circuit evaluateTransfer(transfer_id: Bytes<32>, policy_hash: Bytes<32>): Uint<8> {
   assert_owner();
   assert(!status.member(disclose(transfer_id)), "Transfer already evaluated");
@@ -357,6 +400,7 @@ export circuit evaluateTransfer(transfer_id: Bytes<32>, policy_hash: Bytes<32>):
   fail_reason.insert(disclose(transfer_id), disclose(reason));
   originator_root.insert(disclose(transfer_id), disclose(party_root(o)));
   beneficiary_root.insert(disclose(transfer_id), disclose(party_root(b)));
+  beneficiary_vasp.insert(disclose(transfer_id), disclose(b.vasp_id));
   verdict_policy.insert(disclose(transfer_id), disclose(policy_hash));
   verdict_sanctions_root.insert(disclose(transfer_id), disclose(list.list_root));
   verdict_sanctions_provider.insert(disclose(transfer_id), disclose(list.provider_id));
@@ -376,6 +420,17 @@ export circuit releaseTransfer(transfer_id: Bytes<32>): [] {
   assert(!sanctions_provider_revoked.member(verdict_sanctions_provider.lookup(disclose(transfer_id))), "Sanctions provider revoked since the verdict: evaluate again");
   assert(verdict_sanctions_issued_at.lookup(disclose(transfer_id)) >= sanctions_provider_min_issued_at.lookup(verdict_sanctions_provider.lookup(disclose(transfer_id))), "Sanctions list behind the verdict was superseded: evaluate again");
   assert(registry.hasAttestation(self_company_id) == 1, "VASP has no compliance attestation in the registry");
+  // The beneficiary VASP acknowledged the payload (PAYLOAD ACKNOWLEDGEMENT).
+  const vasp = beneficiary_vasp.lookup(disclose(transfer_id));
+  const ack = transfer_ack(transfer_id);
+  const commit = disclose(ack_key_commitment(ack.key));
+  const zero = default<Bytes<32>>;
+  const by_passport = passport.isValid(vasp) && passport.ackKeyCommitOf(vasp) == commit;
+  const by_owner = attested_vasps.member(vasp) && attested_vasp_ack_commit.member(vasp) && attested_vasp_ack_commit.lookup(vasp) == commit;
+  assert(commit != zero && (by_passport || by_owner), "Beneficiary VASP acknowledgement key is not registered");
+  const ok = jubjubSchnorrVerify<4>(ack_message(transfer_id, ack.envelope_hash, originator_root.lookup(disclose(transfer_id))), ack.signature, ack.key);
+  assert(disclose(ok), "Beneficiary VASP acknowledgement signature invalid");
+  travel_rule_envelope.insert(disclose(transfer_id), disclose(ack.envelope_hash));
   status.insert(disclose(transfer_id), disclose(3 as Uint<8>));
   total_released.increment(1);
 }

@@ -5,7 +5,9 @@
  * Queue item (public fields only; the agent's queue file never holds personal data):
  *   kind "travel_rule_transfer": institution, transfer_id (hex32), policy_hash (hex32, not zero),
  *     sanctions_list (the provider-signed payload, docs/TRAVEL-RULE-DISCLOSURE.md), witness_ref
- *   kind "travel_rule_release":  institution, transfer_id
+ *   kind "travel_rule_release":  institution, transfer_id, ack (v13: the beneficiary VASP's signed
+ *     acknowledgement of the Travel Rule payload, scripts/lib/transfer-ack.ts; hashes, a public key and
+ *     a signature, no personal data)
  * Private witness: <MIDNIGHT_TRANSFER_WITNESS_DIR>/<transfer_id>.json (tmpfs; regular file, no access
  * for "other"), TransferWitness format of scripts/lib/travel-rule-v10.ts: originator / beneficiary
  * { name_hash, account_hash, doc_hash, vasp_id, salt } (hashes and salts, never raw values),
@@ -23,13 +25,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkInstitutionId } from './institutions.js';
 import { parseTransferWitness, type PartyBytes } from './travel-rule-v10.js';
+import { ackWitness, type TransferAckWitness } from './transfer-ack.js';
 import { fromPayload, parsePepper, readEntries, treeForSignedRoot, type SanctionsListWitness, type SanctionsTree } from './sanctions-list.js';
 
 const HEX32 = /^[0-9a-f]{64}$/;
 const bytes = (h: string) => new Uint8Array(Buffer.from(h, 'hex'));
 
 export type TransferItem = { institution: string; transferId: Uint8Array; transferIdHex: string; policyHash: Uint8Array; list: SanctionsListWitness; witnessRef: string };
-export type ReleaseItem = { institution: string; transferId: Uint8Array; transferIdHex: string };
+export type ReleaseItem = { institution: string; transferId: Uint8Array; transferIdHex: string; ack: TransferAckWitness };
 
 function common(j: any) {
   const institution = checkInstitutionId(String(j?.institution ?? ''));
@@ -47,7 +50,12 @@ export function parseTransferItem(j: any): TransferItem {
   return { ...c, policyHash: bytes(p), list: fromPayload(j.sanctions_list), witnessRef: j.witness_ref };
 }
 
-export const parseReleaseItem = (j: any): ReleaseItem => common(j);
+export function parseReleaseItem(j: any): ReleaseItem {
+  const c = common(j);
+  if (!j?.ack) throw new Error('ack (the beneficiary VASP acknowledgement) is required to release');
+  if (String(j.ack.transfer_id ?? '').toLowerCase() !== c.transferIdHex) throw new Error('ack is for another transfer');
+  return { ...c, ack: ackWitness(j.ack) };
+}
 
 export function witnessPath(dir: string, item: TransferItem): string {
   if (!dir || !path.isAbsolute(dir)) throw new Error('MIDNIGHT_TRANSFER_WITNESS_DIR must be an absolute path');
