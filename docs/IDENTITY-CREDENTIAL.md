@@ -23,7 +23,7 @@ Predicates (`proveClaim(verifier_scope, kind, value, at)`): 1 KYC level >= value
 
 ## What a proof shows
 
-The holder proves, in zero knowledge, a leaf in the tree it can open with its own holder secret, from an issuer still accredited, unexpired at `at` (a public time at most an hour old), not in the issuer's revocation tree, and satisfying the predicate. The ledger records the nullifier, scope, predicate, issuer and `at`. The nullifier is `hash(holder secret, leaf, scope)`: two verifiers cannot link the same person, and one verifier gets one proof per scope (it adds an epoch to its scope to ask again).
+The holder proves, in zero knowledge, a leaf in the tree it can open with its own holder secret, from an issuer still accredited, unexpired at `at` (a public time at most an hour old), not in the issuer's revocation tree, and satisfying the predicate. The ledger records the nullifier, scope, predicate, issuer and `at`. The nullifier is `hash(holder secret, scope)`, the same whichever of the holder's credentials is used: two verifiers cannot link the same person, and one verifier gets one proof per scope (it adds an epoch to its scope to ask again).
 
 Revocation does not expose the leaf: the issuer lists revocation keys in an indexed tree (same construction as the sanctions screening) and publishes its root on chain; the holder proves its key is absent.
 

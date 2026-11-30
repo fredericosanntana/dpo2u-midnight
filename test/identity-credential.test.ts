@@ -104,6 +104,10 @@ describe('IdentityCredentialRegistry: proofs', () => {
     const b = await sys.call('proveClaim', holder, [scope('b'), PREDICATES.adult, 0n, AT]);
     assert.notEqual(hex(a), hex(b));
     await assert.rejects(sys.call('proveClaim', holder, [scope('a'), PREDICATES.adult, 0n, AT]), /Already proven/);
+    // a second credential of the same holder does not open a second proof for the same scope
+    const c2 = makeCredential(pure, { claims: CLAIMS, issuer_id: ISSUER_ID, expires_at: BigInt(T0 + 31_536_000), holder_commit: pure.holder_commitment(HOLDER), salt: b32('claims-salt-2') });
+    await sys.call('issueCredential', issuer(), [ISSUER_ID, c2.leaf]);
+    await assert.rejects(sys.call('proveClaim', { ...holder, credential: c2.credential }, [scope('a'), PREDICATES.adult, 0n, AT]), /Already proven/);
   });
 
   it('not a bearer token: the credential without the holder secret does not prove', async () => {
