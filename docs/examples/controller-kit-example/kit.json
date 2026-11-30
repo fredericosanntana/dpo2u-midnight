@@ -1,0 +1,2060 @@
+{
+  "format": "dpo2u.controller-kit/1",
+  "network": "preview",
+  "generated_at": "2026-11-30T19:39:32.376Z",
+  "repo_commit": "60f3ad2",
+  "controller": {
+    "name": "Example PSAV Ltda",
+    "country": "BR",
+    "registration": "CNPJ 00.000.000/0001-00 (fictitious)",
+    "contact": "privacidade@example.com"
+  },
+  "dpo": {
+    "name": "Encarregado de exemplo",
+    "contact": "dpo@example.com"
+  },
+  "operator": {
+    "name": "DPO2U",
+    "country": "BR",
+    "contact": "contato@dpo2u.com"
+  },
+  "rights_channel": "https://example.com/privacidade/pedidos",
+  "contracts": [
+    {
+      "contract": "ComplianceRegistry",
+      "source_sha256": "37145460ed4a27a024c3afdba8252ac2ebfe41e9dd9f2751ee1c7a6f73ab5bde",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_verdicts",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_dids",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_cids",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_thresholds",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_contexts",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_evidence",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_score_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "used_contexts",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attestation_count",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "usecase_verdicts",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "usecase_ids",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "usecase_metadata",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "usecase_attestation_count",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sponsored_usage",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sponsor_agent",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "attestation",
+          "what": {
+            "pt": "atestação de empresa: veredito, contexto, hashes e commitment do score",
+            "en": "company attestation: verdict, context, hashes and score commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sponsored_total",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "score_salt",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "contract": "ConsentRegistry",
+      "source_sha256": "968ac10d26651cf3e6884f89fbf7b0f92f1010d871ac03d3e8dd699a3543c35b",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "consent_status",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "consent",
+          "what": {
+            "pt": "estado e finalidades do consentimento por chave salgada do titular (subject key)",
+            "en": "consent state and purposes per salted subject key"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "consent_purposes",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "consent",
+          "what": {
+            "pt": "estado e finalidades do consentimento por chave salgada do titular (subject key)",
+            "en": "consent state and purposes per salted subject key"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "consent_policy_version",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "consent",
+          "what": {
+            "pt": "estado e finalidades do consentimento por chave salgada do titular (subject key)",
+            "en": "consent state and purposes per salted subject key"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "total_consents_granted",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_revocations",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "contract": "DataAuditLog",
+      "source_sha256": "c1575c2e7803e5239c8115c3143aa605f7001b94d9e1084ae9832d5b247684a7",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "event_count",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "events_by_controller",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "accountability",
+          "what": {
+            "pt": "eventos por controlador (pessoa jurídica)",
+            "en": "events per controller (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "last_event_type",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "accountability",
+          "what": {
+            "pt": "eventos por controlador (pessoa jurídica)",
+            "en": "events per controller (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "last_event_block",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "accountability",
+          "what": {
+            "pt": "eventos por controlador (pessoa jurídica)",
+            "en": "events per controller (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "deletion_requests",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "deletions_confirmed",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "breach_events",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "contract": "DataSubjectRights",
+      "source_sha256": "14a4cc59ccd236f974b2ab6cc2b86c5398e217a6ddfb68ea2a0e2a30445addd1",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "request_status",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "data_subject_rights",
+          "what": {
+            "pt": "tipo, estado e blocos do pedido por request_id (ligável ao titular pelo controlador)",
+            "en": "request type, state and blocks per request_id (linkable to the subject by the controller)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "request_type",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "data_subject_rights",
+          "what": {
+            "pt": "tipo, estado e blocos do pedido por request_id (ligável ao titular pelo controlador)",
+            "en": "request type, state and blocks per request_id (linkable to the subject by the controller)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "request_submitted_block",
+          "type": "Map<Bytes<32>, Uint<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "data_subject_rights",
+          "what": {
+            "pt": "tipo, estado e blocos do pedido por request_id (ligável ao titular pelo controlador)",
+            "en": "request type, state and blocks per request_id (linkable to the subject by the controller)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "request_resolved_block",
+          "type": "Map<Bytes<32>, Uint<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "data_subject_rights",
+          "what": {
+            "pt": "tipo, estado e blocos do pedido por request_id (ligável ao titular pelo controlador)",
+            "en": "request type, state and blocks per request_id (linkable to the subject by the controller)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "total_requests",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_fulfilled",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_rejected",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_overdue",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "contract": "PsavPassport",
+      "source_sha256": "fb8f694a8ff8306a299b5fb7903c97deb7b3572de06f608956450044f52a1631",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "partner_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "pack_hash",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "pack_version",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "tier",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "issued_at",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "expires_at",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "status",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "machine_rules",
+          "type": "Map<Bytes<32>, Uint<16>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "human_rules",
+          "type": "Map<Bytes<32>, Uint<16>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "third_party_rules",
+          "type": "Map<Bytes<32>, Uint<16>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "evidence_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "reviewer_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "commitment ou hash do revisor humano",
+            "en": "human reviewer commitment or hash"
+          },
+          "erasure": {
+            "pt": "crypto-shredding: apagar a abertura off-chain (salt, blinding ou pepper); o commitment que fica na cadeia não abre mais",
+            "en": "crypto-shredding: delete the off-chain opening (salt, blinding or pepper); the commitment left on chain can no longer be opened"
+          }
+        },
+        {
+          "name": "total_issued",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_pass",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sp_sponsor",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sp_passport",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sp_min_tier",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sp_status",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sp_consent_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "commitment do consentimento do patrocínio",
+            "en": "sponsorship consent commitment"
+          },
+          "erasure": {
+            "pt": "crypto-shredding: apagar a abertura off-chain (salt, blinding ou pepper); o commitment que fica na cadeia não abre mais",
+            "en": "crypto-shredding: delete the off-chain opening (salt, blinding or pepper); the commitment left on chain can no longer be opened"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "rule_origins",
+          "type": "Vector<16, Uint<8>>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "rule_verdicts",
+          "type": "Vector<16, Uint<8>>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "partner_id",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "commit_salt",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "reviewer_sig_hash",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "pseudonymized",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "commitment ou hash do revisor humano",
+            "en": "human reviewer commitment or hash"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "evidence_hash",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "counterparty_dd",
+          "what": {
+            "pt": "dados do passaporte da instituição (pessoa jurídica)",
+            "en": "institution passport data (legal person)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sponsor_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    },
+    {
+      "contract": "TravelRuleGate",
+      "source_sha256": "9d0ecbe315716a2227654916aa02d7cbe7f52ec3d8c1410359c0242733020b4d",
+      "fields": [
+        {
+          "name": "owner_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "approver_commit",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "commitment da chave de acesso",
+            "en": "access-key commitment"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "passport",
+          "type": "PsavPassport",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "configuração e VASPs (pessoas jurídicas)",
+            "en": "configuration and VASPs (legal persons)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "registry",
+          "type": "ComplianceRegistry",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "configuração e VASPs (pessoas jurídicas)",
+            "en": "configuration and VASPs (legal persons)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "self_company_id",
+          "type": "Bytes<32>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "configuração e VASPs (pessoas jurídicas)",
+            "en": "configuration and VASPs (legal persons)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "threshold_cents",
+          "type": "Uint<64>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "configuração e VASPs (pessoas jurídicas)",
+            "en": "configuration and VASPs (legal persons)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "attested_vasps",
+          "type": "Set<Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "configuração e VASPs (pessoas jurídicas)",
+            "en": "configuration and VASPs (legal persons)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "status",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "veredito e motivo por transfer_id (a VASP liga o id à pessoa)",
+            "en": "verdict and reason per transfer_id (the VASP can link the id to the person)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "fail_reason",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "veredito e motivo por transfer_id (a VASP liga o id à pessoa)",
+            "en": "verdict and reason per transfer_id (the VASP can link the id to the person)"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "originator_root",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "root de commitments salgados por campo da parte",
+            "en": "root of per-field salted commitments of the party"
+          },
+          "erasure": {
+            "pt": "crypto-shredding: apagar a abertura off-chain (salt, blinding ou pepper); o commitment que fica na cadeia não abre mais",
+            "en": "crypto-shredding: delete the off-chain opening (salt, blinding or pepper); the commitment left on chain can no longer be opened"
+          }
+        },
+        {
+          "name": "beneficiary_root",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "root de commitments salgados por campo da parte",
+            "en": "root of per-field salted commitments of the party"
+          },
+          "erasure": {
+            "pt": "crypto-shredding: apagar a abertura off-chain (salt, blinding ou pepper); o commitment que fica na cadeia não abre mais",
+            "en": "crypto-shredding: delete the off-chain opening (salt, blinding or pepper); the commitment left on chain can no longer be opened"
+          }
+        },
+        {
+          "name": "verdict_policy",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict_sanctions_root",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict_sanctions_provider",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict_sanctions_valid_until",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict_sanctions_pepper_commit",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "verdict_sanctions_issued_at",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sanctions_provider_key",
+          "type": "Map<Bytes<32>, JubjubPoint>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sanctions_provider_revoked",
+          "type": "Set<Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "sanctions_provider_min_issued_at",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hash da política, metadados da lista de sanções ou hash do envelope",
+            "en": "policy hash, sanctions list metadata or envelope hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_pass",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_fail",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_released",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_transfer",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "pseudonymized",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "transfer_id coberto pelo grant",
+            "en": "transfer_id the grant covers"
+          },
+          "erasure": {
+            "pt": "apagar o vínculo off-chain entre o identificador e a pessoa; o identificador on-chain fica sem titular",
+            "en": "delete the off-chain link between the identifier and the person; the on-chain identifier is left without a subject"
+          }
+        },
+        {
+          "name": "grant_supervisor",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_scope",
+          "type": "Map<Bytes<32>, Uint<8>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_expires",
+          "type": "Map<Bytes<32>, Uint<64>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_revoked",
+          "type": "Set<Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_purpose",
+          "type": "Map<Bytes<32>, Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "grant_approved",
+          "type": "Set<Bytes<32>>",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "disclosure",
+          "what": {
+            "pt": "supervisor, escopo, validade, aprovação e hash da finalidade do grant",
+            "en": "grant supervisor, scope, expiry, approval and purpose hash"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "total_grants",
+          "type": "Counter",
+          "location": "chain",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "contador agregado",
+            "en": "aggregate counter"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "originator_data",
+          "type": "Party",
+          "location": "private_input",
+          "cls": "personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hashes de nome, conta e documento da parte, com o salt da parte",
+            "en": "party name, account and document hashes with the party salt"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "beneficiary_data",
+          "type": "Party",
+          "location": "private_input",
+          "cls": "personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "hashes de nome, conta e documento da parte, com o salt da parte",
+            "en": "party name, account and document hashes with the party salt"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "transfer_amount",
+          "type": "Uint<64>",
+          "location": "private_input",
+          "cls": "personal",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "valor da transferência (só o resultado acima/abaixo do limiar sai do circuito)",
+            "en": "transfer amount (only above/below threshold leaves the circuit)"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "sanctions_path",
+          "type": "(key: Uint<128>) => SanctionsPath",
+          "location": "private_input",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "lista de sanções assinada e caminho Merkle, com entradas digest com chave (pepper)",
+            "en": "signed sanctions list and Merkle path, entries are keyed digests (pepper)"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "sanctions_list",
+          "type": "SanctionsList",
+          "location": "private_input",
+          "cls": "pseudonymized",
+          "purpose": "travel_rule",
+          "what": {
+            "pt": "lista de sanções assinada e caminho Merkle, com entradas digest com chave (pepper)",
+            "en": "signed sanctions list and Merkle path, entries are keyed digests (pepper)"
+          },
+          "erasure": {
+            "pt": "apagar o arquivo ou registro do cofre ao fim da retenção; arquivos de witness são apagados logo após o uso",
+            "en": "delete the file or vault record when retention ends; witness files are deleted right after use"
+          }
+        },
+        {
+          "name": "sanctions_pepper",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "owner_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        },
+        {
+          "name": "approver_secret",
+          "type": "Bytes<32>",
+          "location": "private_input",
+          "cls": "not_personal",
+          "purpose": "operations",
+          "what": {
+            "pt": "segredo ou salt (chave, não dado do titular)",
+            "en": "secret or salt (a key, not subject data)"
+          },
+          "erasure": {
+            "pt": "não se aplica",
+            "en": "not applicable"
+          }
+        }
+      ]
+    }
+  ],
+  "purposes": [
+    "consent",
+    "counterparty_dd",
+    "data_subject_rights",
+    "disclosure",
+    "travel_rule"
+  ],
+  "transfers": [
+    {
+      "flow": "operator_hosting",
+      "destination": "DE",
+      "data": {
+        "pt": "entradas privadas no sistema gateway, agent and proof server",
+        "en": "private inputs in gateway, agent and proof server"
+      },
+      "personal": "personal",
+      "mechanism": "anpd_scc",
+      "mechanism_text": {
+        "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
+        "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
+      },
+      "purposes": [
+        "counterparty_dd",
+        "travel_rule"
+      ]
+    },
+    {
+      "flow": "operator_hosting",
+      "destination": "BR",
+      "data": {
+        "pt": "entradas privadas no sistema party data vault",
+        "en": "private inputs in party data vault"
+      },
+      "personal": "personal",
+      "mechanism": "same_country",
+      "mechanism_text": {
+        "pt": "mesmo país, sem transferência internacional",
+        "en": "same country, no international transfer"
+      },
+      "purposes": [
+        "counterparty_dd",
+        "travel_rule"
+      ]
+    },
+    {
+      "flow": "travel_rule_payload",
+      "destination": "BR",
+      "data": {
+        "pt": "payload Travel Rule (nome, conta, documento) cifrado para a VASP beneficiária",
+        "en": "Travel Rule payload (name, account, document) encrypted to the beneficiary VASP"
+      },
+      "personal": "personal",
+      "mechanism": "same_country",
+      "mechanism_text": {
+        "pt": "mesmo país, sem transferência internacional",
+        "en": "same country, no international transfer"
+      },
+      "purposes": [
+        "travel_rule"
+      ]
+    },
+    {
+      "flow": "travel_rule_payload",
+      "destination": "PT",
+      "data": {
+        "pt": "payload Travel Rule (nome, conta, documento) cifrado para a VASP beneficiária",
+        "en": "Travel Rule payload (name, account, document) encrypted to the beneficiary VASP"
+      },
+      "personal": "personal",
+      "mechanism": "anpd_scc",
+      "mechanism_text": {
+        "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
+        "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
+      },
+      "purposes": [
+        "travel_rule"
+      ]
+    },
+    {
+      "flow": "travel_rule_payload",
+      "destination": "US",
+      "data": {
+        "pt": "payload Travel Rule (nome, conta, documento) cifrado para a VASP beneficiária",
+        "en": "Travel Rule payload (name, account, document) encrypted to the beneficiary VASP"
+      },
+      "personal": "personal",
+      "mechanism": "anpd_scc",
+      "mechanism_text": {
+        "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
+        "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
+      },
+      "purposes": [
+        "travel_rule"
+      ]
+    },
+    {
+      "flow": "verdict_mirrors",
+      "destination": "Stellar, Avalanche, Solana",
+      "data": {
+        "pt": "veredito exportado (docs/VERDICT-FORMAT.md)",
+        "en": "exported verdict (docs/VERDICT-FORMAT.md)"
+      },
+      "personal": "not_personal",
+      "mechanism": "not_personal",
+      "mechanism_text": {
+        "pt": "sem dado pessoal (só veredito e hashes de política)",
+        "en": "no personal data (verdict and policy hashes only)"
+      },
+      "purposes": []
+    },
+    {
+      "flow": "midnight_network",
+      "destination": "global (Midnight nodes and indexers)",
+      "data": {
+        "pt": "estado público dos contratos",
+        "en": "public contract state"
+      },
+      "personal": "pseudonymized",
+      "mechanism": "pseudonymized_only",
+      "mechanism_text": {
+        "pt": "só commitments salgados ou com chave; sem a abertura off-chain, os operadores de nó não identificam ninguém",
+        "en": "salted or keyed commitments only; without the off-chain opening, node operators cannot identify anyone"
+      },
+      "purposes": [
+        "consent",
+        "counterparty_dd",
+        "data_subject_rights",
+        "disclosure",
+        "travel_rule"
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "id": "reidentification",
+      "risk": {
+        "pt": "Reidentificar titulares a partir de commitments públicos",
+        "en": "Re-identifying subjects from public commitments"
+      },
+      "measures": {
+        "pt": "salt por parte e blinding por campo (field_blinding); abertura de um campo não abre os outros; nenhum valor em claro na cadeia",
+        "en": "per-party salt and per-field blinding (field_blinding); opening one field opens no other; no clear value on chain"
+      },
+      "residual": "low"
+    },
+    {
+      "id": "immutability",
+      "risk": {
+        "pt": "A cadeia não apaga: conflito com o direito de eliminação",
+        "en": "The chain cannot erase: conflict with the right to erasure"
+      },
+      "measures": {
+        "pt": "dado pessoal nunca vai para a cadeia; eliminação por crypto-shredding da abertura off-chain (src/controller-kit/erasure.ts), registrada no DataAuditLog",
+        "en": "personal data never goes on chain; erasure by crypto-shredding the off-chain opening (src/controller-kit/erasure.ts), recorded in DataAuditLog"
+      },
+      "residual": "low"
+    },
+    {
+      "id": "bruteforce",
+      "risk": {
+        "pt": "Inverter hash de CPF ou conta por força bruta",
+        "en": "Brute-forcing CPF or account hashes"
+      },
+      "measures": {
+        "pt": "lista de sanções com digest com chave (pepper por snapshot, v12); hashes sem chave só nos arquivos privados, apagados após uso",
+        "en": "sanctions list holds keyed digests (pepper per snapshot, v12); unkeyed hashes only in private files, deleted after use"
+      },
+      "residual": "low"
+    },
+    {
+      "id": "disclosure",
+      "risk": {
+        "pt": "Abertura indevida para o supervisor",
+        "en": "Undue disclosure to the supervisor"
+      },
+      "measures": {
+        "pt": "four-eyes no circuito (aprovador distinto do dono), escopo por campo e parte, validade, hash da finalidade e log encadeado verificável",
+        "en": "four eyes in the circuit (approver distinct from owner), per-field and per-party scope, expiry, purpose hash and a verifiable hash-chained log"
+      },
+      "residual": "low"
+    },
+    {
+      "id": "private_inputs",
+      "risk": {
+        "pt": "Vazamento das entradas privadas no operador",
+        "en": "Leak of private inputs at the operator"
+      },
+      "measures": {
+        "pt": "arquivos mode 600, apagados após uso; nunca em fila, ledger, resposta HTTP ou log; segredos fora do repositório",
+        "en": "mode-600 files deleted after use; never in queues, ledger, HTTP responses or logs; secrets outside the repository"
+      },
+      "residual": "medium"
+    },
+    {
+      "id": "international",
+      "risk": {
+        "pt": "Transferência internacional sem garantia adequada",
+        "en": "International transfer without an adequate safeguard"
+      },
+      "measures": {
+        "pt": "mecanismo por destino no mapa de transferências; payload cifrado ponta a ponta (o operador do canal não lê)",
+        "en": "mechanism per destination in the transfer map; end-to-end encrypted payload (the channel operator cannot read it)"
+      },
+      "residual": "medium"
+    },
+    {
+      "id": "keys",
+      "risk": {
+        "pt": "Comprometimento de chave do dono ou do aprovador",
+        "en": "Compromise of the owner or approver key"
+      },
+      "measures": {
+        "pt": "chaves separadas; em mainnet só o commitment do aprovador fica no servidor; rotação por redeploy registrada",
+        "en": "separate keys; on mainnet only the approver commitment is on the server; rotation by recorded redeploy"
+      },
+      "residual": "medium"
+    }
+  ],
+  "purpose_terms": {
+    "consent": {
+      "id": "consent",
+      "name": {
+        "pt": "Registro de consentimento",
+        "en": "Consent records"
+      },
+      "basis_lgpd": "art. 8, §2 (ônus da prova do consentimento) e art. 7, II",
+      "basis_gdpr": "art. 7(1) and art. 6(1)(c)",
+      "retention": {
+        "pt": "enquanto o consentimento valer, mais 5 anos (prazo prescricional)",
+        "en": "while consent is valid, plus 5 years (limitation period)"
+      },
+      "subjects": {
+        "pt": "titulares que deram ou revogaram consentimento",
+        "en": "data subjects who gave or withdrew consent"
+      }
+    },
+    "counterparty_dd": {
+      "id": "counterparty_dd",
+      "name": {
+        "pt": "Due diligence de contraparte (passaporte PSAV/VASP)",
+        "en": "Counterparty due diligence (PSAV/VASP passport)"
+      },
+      "basis_lgpd": "art. 7, II e IX (obrigação legal; legítimo interesse do revisor identificado)",
+      "basis_gdpr": "art. 6(1)(c) and (f)",
+      "retention": {
+        "pt": "5 anos após o fim da relação com a contraparte",
+        "en": "5 years after the counterparty relationship ends"
+      },
+      "subjects": {
+        "pt": "revisores humanos e representantes das contrapartes",
+        "en": "human reviewers and counterparty representatives"
+      }
+    },
+    "data_subject_rights": {
+      "id": "data_subject_rights",
+      "name": {
+        "pt": "Atendimento a direitos do titular",
+        "en": "Handling data subject rights"
+      },
+      "basis_lgpd": "art. 7, II; arts. 18 e 19",
+      "basis_gdpr": "art. 6(1)(c); arts. 12 to 22",
+      "retention": {
+        "pt": "5 anos após a resposta",
+        "en": "5 years after the response"
+      },
+      "subjects": {
+        "pt": "titulares que fizeram pedidos",
+        "en": "data subjects who made requests"
+      }
+    },
+    "disclosure": {
+      "id": "disclosure",
+      "name": {
+        "pt": "Disclosure ao supervisor sob grant aprovado (four-eyes)",
+        "en": "Disclosure to the supervisor under an approved grant (four eyes)"
+      },
+      "basis_lgpd": "art. 7, II e VI (obrigação legal; exercício regular de direitos)",
+      "basis_gdpr": "art. 6(1)(c) (legal obligation)",
+      "retention": {
+        "pt": "5 anos após o fim do grant, junto com o log de disclosure",
+        "en": "5 years after the grant ends, with the disclosure log"
+      },
+      "subjects": {
+        "pt": "partes das transferências cobertas pelo grant",
+        "en": "parties to the transfers the grant covers"
+      }
+    },
+    "travel_rule": {
+      "id": "travel_rule",
+      "name": {
+        "pt": "Travel Rule e prevenção à lavagem de dinheiro (FATF R.16)",
+        "en": "Travel Rule and anti-money-laundering (FATF R.16)"
+      },
+      "basis_lgpd": "art. 7, II (obrigação legal)",
+      "basis_gdpr": "art. 6(1)(c) (legal obligation)",
+      "retention": {
+        "pt": "5 anos após a transferência (Lei 9.613/1998 art. 10; Reg. UE 2023/1113 art. 26)",
+        "en": "5 years after the transfer (Brazil Law 9.613/1998 art. 10; Regulation (EU) 2023/1113 art. 26)"
+      },
+      "subjects": {
+        "pt": "originadores e beneficiários de transferências de ativos virtuais",
+        "en": "originators and beneficiaries of virtual-asset transfers"
+      }
+    }
+  }
+}
