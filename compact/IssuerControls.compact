@@ -450,11 +450,11 @@ export circuit requestRedeem(request_id: Bytes<32>, account_id: Bytes<32>, amoun
   request_status.insert(rid, 1 as Uint<8>);
 }
 
-// Holder of `from` only.
-export circuit requestTransfer(request_id: Bytes<32>, from: Bytes<32>, to: Bytes<32>, amount_commit: Bytes<32>): [] {
+// Holder of `from_account` only.
+export circuit requestTransfer(request_id: Bytes<32>, from_account: Bytes<32>, to_account: Bytes<32>, amount_commit: Bytes<32>): [] {
   const rid = disclose(request_id);
-  const a = disclose(from);
-  const b = disclose(to);
+  const a = disclose(from_account);
+  const b = disclose(to_account);
   assert(!request_status.member(rid), "Request id already used");
   assert(a != b, "Transfer to the same account");
   assert_customer_account(a);
