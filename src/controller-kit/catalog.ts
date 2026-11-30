@@ -99,6 +99,14 @@ export const PURPOSES: Record<string, Purpose> = {
     retention: { pt: '5 anos após o encerramento da ordem', en: '5 years after the order is closed' },
     subjects: { pt: 'titulares das contas ou transferências alcançadas pela ordem', en: 'holders of the accounts or transfers the order covers' },
   },
+  identity_credential: {
+    id: 'identity_credential',
+    name: { pt: 'Credencial de KYC do usuário e know your agent (divulgação seletiva)', en: 'User KYC credential and know your agent (selective disclosure)' },
+    basis_lgpd: 'art. 7, II e V (obrigação legal de KYC do emissor; execução de contrato com o titular); DPO2U atua como operadora',
+    basis_gdpr: 'art. 6(1)(b) and (c) (contract; the issuer\'s KYC legal obligation); DPO2U acts as processor',
+    retention: { pt: 'enquanto a credencial valer, mais 5 anos (Lei 9.613/1998 art. 10)', en: 'while the credential is valid, plus 5 years (Brazil Law 9.613/1998 art. 10)' },
+    subjects: { pt: 'titulares das credenciais e donos de agentes vinculados', en: 'credential holders and owners of bound agents' },
+  },
   operations: {
     id: 'operations',
     name: { pt: 'Configuração e segurança do contrato', en: 'Contract configuration and security' },
@@ -184,6 +192,13 @@ export const RULES: Rule[] = [
   // ── LegalOrderRegistry ──
   { contracts: ['LegalOrderRegistry'], match: /^order_targets$/, location: 'chain', cls: 'pseudonymized', purpose: 'legal_orders', what: T('digest do alvo da ordem: hash(order_id, id da transferência ou conta)', 'order target digest: hash(order_id, transfer or account id)') },
   { contracts: ['LegalOrderRegistry'], match: /^order_/, location: 'chain', cls: 'not_personal', purpose: 'legal_orders', what: T('autoridade, hash com chave do documento, tipo, janela e estado da ordem', 'authority, keyed document hash, kind, window and status of the order') },
+
+  // ── IdentityCredentialRegistry ──
+  { contracts: ['IdentityCredentialRegistry'], match: /^(agents|issuer_\w+)$/, location: 'chain', cls: 'not_personal', purpose: 'identity_credential', what: T('contrato de agentes e chave, suspensão e root de revogação do emissor credenciado (pessoa jurídica)', 'agents contract and accredited issuer key, suspension and revocation root (legal person)') },
+  { contracts: ['IdentityCredentialRegistry'], match: /^(credentials|nullifiers)$/, location: 'chain', cls: 'pseudonymized', purpose: 'identity_credential', what: T('árvore de commitments de credenciais e nullifiers de prova por escopo', 'tree of credential commitments and per-scope proof nullifiers') },
+  { contracts: ['IdentityCredentialRegistry'], match: /^(claim_\w+|agent_claim_\w+)$/, location: 'chain', cls: 'pseudonymized', purpose: 'identity_credential', what: T('predicado provado por nullifier ou agente: escopo, tipo, valor, emissor e data (sem o dado de KYC)', 'predicate proved per nullifier or agent: scope, kind, value, issuer and time (no KYC data)') },
+  { contracts: ['IdentityCredentialRegistry'], match: /^(credential|credential_path|revocation_path)$/, location: 'private_input', cls: 'personal', purpose: 'identity_credential', what: T('atributos da credencial de KYC e caminhos Merkle (só o predicado sai do circuito)', 'KYC credential attributes and Merkle paths (only the predicate leaves the circuit)') },
+  { contracts: ['IdentityCredentialRegistry'], match: /^(issuer_secret|holder_secret)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo do emissor ou do titular', 'issuer or holder secret') },
 
   // ── registries without personal data ──
   { contracts: ['SolvencyRegistry', 'LegalSourceManifest', 'TrustStackRegistry', 'LgpdKitRegistry'], match: /./, location: 'chain', cls: 'not_personal', purpose: 'accountability', what: T('hashes, versões e vereditos de entidades, fontes legais ou kits', 'hashes, versions and verdicts of entities, legal sources or kits') },
