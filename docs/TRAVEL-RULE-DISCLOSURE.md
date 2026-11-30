@@ -135,3 +135,19 @@ v12 keeps a minimum `issued_at` per provider (`sanctions_provider_min_issued_at`
 - **Release re-checks the screening.** `releaseTransfer` refuses if the list behind the verdict has expired, or if its provider was revoked since the verdict. In that case, evaluate again.
 - **Party salts.** `evaluateTransfer` refuses zero salts and identical salts for the two parties.
 - **`owner_commitment` is domain-tagged per contract.** Deployments marked `accessControl: owner-v1` must be redeployed (`owner-v2`).
+
+## Payload between VASPs (FATF R.16)
+
+The gate proves the verdict and holds only salted commitments; the originator and beneficiary data itself must still go from the originating VASP to the beneficiary VASP. `src/travel-rule/payload.ts` and `scripts/travel-rule-payload.ts` do that, with no network (transport is the gateway's job).
+
+| Object | Format | Who sees it |
+|---|---|---|
+| Payload | `dpo2u.travel-rule-payload/1`: per party, legal name (one string, IVMS101 legal name), account, document (or null), VASP id and the party salt. Strict allowlist: any other field (amount, birth date, ...) is refused | the two VASPs only |
+| Envelope | `dpo2u.travel-rule-envelope/1`: X25519 ECIES, HKDF-SHA256, AES-256-GCM with the public header as additional data, Ed25519 signature of the sending VASP | header (transfer id, gate, the two VASP ids, key ids, time) is public; queues, ledger and logs keep only `envelopeHash` |
+| Receipt | `dpo2u.travel-rule-receipt/1`: ACCEPTED, or REJECTED with `ROOT_MISMATCH` / `INVALID_PAYLOAD` / `SANCTIONS_HIT` / `UNKNOWN_BENEFICIARY` / `OTHER`, signed by the beneficiary VASP, bound to the envelope hash | anyone; no personal data |
+
+The party salt is sent because the gateway salts `name_hash` with it (`sha256(salt || utf8(norm(name)))`) and the counterparty receives all four fields anyway; the blindings-only rule stays for scoped disclosure grants. The receiver accepts only a payload whose values and salt per party reproduce the `originator_root` / `beneficiary_root` the gate stored for the transfer (`checkAgainstRoots`, the same `field_commit` / `root_of` as the circuit; `test/travel-rule-payload-circuit.test.ts` pins them to the compiled circuits). The sender builds the payload from the gate witness it already holds (`partyFromWitness`), which refuses plain values whose hashes differ from the witness. Keys: one X25519 + one Ed25519 key per VASP, in a directory with validity windows; private keys only from mode-600 files. The plain-values file is deleted after sealing.
+
+LGPD/GDPR: legal basis is the legal obligation (FATF R.16 as transposed in Brazil by the BCB rules and in the EU by Regulation 2023/1113). End-to-end encryption means the operator of the channel (DPO2U) cannot read the payload. A VASP in another country receiving it is an international transfer, under the controller's mechanism (ANPD standard clauses, EU SCCs or adequacy).
+
+Not yet: the key commitment in `PsavPassport` and `releaseTransfer` requiring an ACCEPTED receipt above the threshold (contract change, needs a compile cycle); delivery through the gateway; an adapter to other Travel Rule networks (TRP, TRISA). Normalization follows the gateway (pilot-gateway `journey/midnight-transfer.ts`): name NFKC + trim + lowercase, salted; account NFKC + trim, EVM addresses lowercased, otherwise as sent; document NFKC + trim, digits only when it is only digits and punctuation, otherwise as sent; missing document = zero hash. A change on either side must change both. The document's `type` and `country` are signed by the sender but not committed on chain (`doc_hash` covers the number only, the format the sanctions list uses); the payload check only refuses a type inconsistent with the number (CPF 11 digits, CNPJ 14, LEI 20 characters, CPF/CNPJ in BR).
