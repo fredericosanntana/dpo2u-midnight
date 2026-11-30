@@ -42,7 +42,7 @@ function depFile(entry: Record<string, unknown>): string {
   fs.writeFileSync(f, JSON.stringify({ network: 'preview', contracts: { TravelRuleGate: entry, PsavPassport: { contractAddress: PASSPORT }, ComplianceRegistry: { contractAddress: REGISTRY } } }));
   return f;
 }
-const V10 = { contractAddress: GATE, accessControl: 'owner-v2', codeVersion: 'v12', links: { PsavPassport: PASSPORT, ComplianceRegistry: REGISTRY } };
+const V10 = { contractAddress: GATE, accessControl: 'owner-v2', codeVersion: 'v13', links: { PsavPassport: PASSPORT, ComplianceRegistry: REGISTRY } };
 
 const run = async (c: any, circuit: string, state: any, ps: any, ...args: unknown[]) =>
   (await c.circuits[circuit](createCircuitContext({ circuitId: circuit, contractAddress: simAddress(0xffff), coinPublicKeyOrZswapState: CPK, contractState: state, privateState: ps, time: T0 } as any), ...args)).context.callContext.currentQueryContext.state;
@@ -96,11 +96,11 @@ describe('travel-rule-v10: deployment', () => {
     assert.throws(() => readGateDeployment(ROOT, 'preview', f), /link to ComplianceRegistry missing/);
   });
 
-  it('the preview deployment file is either a current v12 gate or refused with the reason', () => {
+  it('the preview deployment file is either a current v13 gate or refused with the reason', () => {
     const f = path.join(ROOT, 'deployment-preview-v9.json');
     const g = JSON.parse(fs.readFileSync(f, 'utf8')).contracts?.TravelRuleGate;
-    if (g?.codeVersion === 'v12') assert.equal(readGateDeployment(ROOT, 'preview').gate, g.contractAddress);
-    else assert.throws(() => readGateDeployment(ROOT, 'preview'), /not the v12 layout/);
+    if (g?.codeVersion === 'v13') assert.equal(readGateDeployment(ROOT, 'preview').gate, g.contractAddress);
+    else assert.throws(() => readGateDeployment(ROOT, 'preview'), /not the v13 layout/);
   });
 });
 

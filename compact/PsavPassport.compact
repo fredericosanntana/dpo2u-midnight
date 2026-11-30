@@ -26,6 +26,11 @@ import CompactStandardLibrary;
 //   block time reaches expires_at; markExpired (anyone) records EXPIRED on the ledger.
 // RULE SLOTS (witness, 16 max): origin 0 unused, 1 machine, 2 human, 3 third_party; verdict 1/2/3.
 // SPONSORSHIP STATUS: 1 PROPOSED, 2 CONSENTED.
+// TRAVEL RULE ACK KEY (v11): the issuer records, per passport, a commitment to the VASP's Travel Rule
+//   acknowledgement key (TravelRuleGate.ack_key_commitment of a Jubjub key). A gate releases a
+//   transfer only with the beneficiary VASP's signed acknowledgement of the payload; the issuer, not
+//   the originating VASP, vouches for that key. setAckKey rotates it; ackKeyCommitOf returns zero when
+//   none is set.
 
 witness owner_secret(): Bytes<32>;
 witness rule_origins(): Vector<16, Uint<8>>;
@@ -63,6 +68,7 @@ export ledger sp_passport: Map<Bytes<32>, Bytes<32>>;
 export ledger sp_min_tier: Map<Bytes<32>, Uint<8>>;
 export ledger sp_status: Map<Bytes<32>, Uint<8>>;
 export ledger sp_consent_commit: Map<Bytes<32>, Bytes<32>>;
+export ledger ack_key_commit: Map<Bytes<32>, Bytes<32>>;
 
 export struct PassportCheck {
   exists: Boolean;
@@ -194,6 +200,20 @@ export circuit markExpired(passport_id: Bytes<32>): [] {
   assert(s == 1 || s == 2, "REVOKED and EXPIRED are terminal");
   assert(blockTimeGte(expires_at.lookup(disclose(passport_id))), "Validity window still open");
   status.insert(disclose(passport_id), disclose(4 as Uint<8>));
+}
+
+// Issuer only. Records (or rotates) the passport holder's Travel Rule acknowledgement key commitment.
+export circuit setAckKey(passport_id: Bytes<32>, key_commit: Bytes<32>): [] {
+  assert_owner();
+  assert(status.member(disclose(passport_id)), "Unknown passport");
+  assert(status.lookup(disclose(passport_id)) == 1, "Only an ACTIVE passport takes an acknowledgement key");
+  assert(key_commit != default<Bytes<32>>, "Acknowledgement key commitment must not be zero");
+  ack_key_commit.insert(disclose(passport_id), disclose(key_commit));
+}
+
+// The acknowledgement key commitment of a passport, zero when none (validity is checked separately).
+export circuit ackKeyCommitOf(passport_id: Bytes<32>): Bytes<32> {
+  return ack_key_commit.member(disclose(passport_id)) ? ack_key_commit.lookup(disclose(passport_id)) : default<Bytes<32>>;
 }
 
 // Valid = exists, verdict PASS, status ACTIVE and the block time before expires_at.

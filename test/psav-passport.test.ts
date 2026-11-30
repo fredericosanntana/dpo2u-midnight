@@ -189,6 +189,23 @@ describe('PsavPassport', () => {
     assert.deepEqual([u.exists, u.verdict, u.valid, u.status], [false, 0n, false, 0n]);
   });
 
+  it('ACK KEY (v11): issuer records and rotates the Travel Rule acknowledgement key commitment of an ACTIVE passport', async () => {
+    const s = await setup(base());
+    const r = await issue(s, s.ctx);
+    const K1 = b32('ack-key-commit-1'), K2 = b32('ack-key-commit-2');
+    assert.deepEqual((await s.contract.circuits.ackKeyCommitOf(r.context, PID)).result, new Uint8Array(32));
+    const k1 = await s.contract.circuits.setAckKey(r.context, PID, K1);
+    assert.deepEqual((await s.contract.circuits.ackKeyCommitOf(k1.context, PID)).result, K1);
+    const k2 = await s.contract.circuits.setAckKey(k1.context, PID, K2);
+    assert.deepEqual(L(k2.context).ack_key_commit.lookup(PID), K2);
+    await assert.rejects(() => s.contract.circuits.setAckKey(r.context, PID, new Uint8Array(32)), /must not be zero/);
+    await assert.rejects(() => s.contract.circuits.setAckKey(r.context, b32('nope'), K1), /Unknown passport/);
+    const sus = await s.contract.circuits.suspendPassport(r.context, PID);
+    await assert.rejects(() => s.contract.circuits.setAckKey(sus.context, PID, K1), /Only an ACTIVE passport/);
+    const intr = s.mk(r.context.callContext.currentQueryContext.state, base({ secret: b32('not-the-issuer') }));
+    await assert.rejects(() => s.contract.circuits.setAckKey(intr, PID, K1), /Only the passport issuer/);
+  });
+
   it('NON-ISSUER is refused: issue, suspend and revoke', async () => {
     const s = await setup(base());
     const intruder = s.mk(s.ctx.callContext.currentQueryContext.state, base({ secret: b32('not-the-issuer') }));

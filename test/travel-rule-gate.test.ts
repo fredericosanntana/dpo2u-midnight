@@ -5,11 +5,14 @@
  * v11: sanctions screening proven in-circuit against the signed indexed tree (hit, non-hit, forged path).
  * v12: keyed screening (LGPD): list entries are screening_digest(pepper, id_hash); the pepper is a
  * private witness that must open the signed pepper_commit.
+ * v13: release needs the beneficiary VASP's signed acknowledgement of the Travel Rule payload (key from
+ * its PsavPassport, or owner-vouched for an attested VASP).
  * Runs against the compiled contracts in the Compact runtime simulator (no network).
  */
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { createCircuitContext, createConstructorContext, type CircuitContext } from '@midnight-ntwrk/compact-runtime';
+import { createCircuitContext, createConstructorContext, type CircuitContext, CompactTypeField, CompactTypeVector, jubjubSchnorrSign, jubjubSchnorrVerifyingKey } from '@midnight-ntwrk/compact-runtime';
+import { newAckKey, type TransferAckWitness } from '../scripts/lib/transfer-ack.js';
 import * as Gate from '../build/TravelRuleGate/contract/index.js';
 import * as Passport from '../build/PsavPassport/contract/index.js';
 import * as Registry from '../build/ComplianceRegistry/contract/index.js';
@@ -19,7 +22,8 @@ import { newProviderKey, signSanctionsList, sanctionsListRoot, toPayload, fromPa
 const { Contract, ledger, pureCircuits } = Gate;
 
 type Party = { name_hash: Uint8Array; account_hash: Uint8Array; doc_hash: Uint8Array; vasp_id: Uint8Array; salt: Uint8Array };
-type PS = { o: Party; b: Party; amount: bigint; tree: SanctionsTree; pathFor?: (key: bigint) => SanctionsPath; secret: Uint8Array; approver: Uint8Array; list: SanctionsListWitness; pepper: Uint8Array };
+type PS = { o: Party; b: Party; amount: bigint; tree: SanctionsTree; pathFor?: (key: bigint) => SanctionsPath; secret: Uint8Array; approver: Uint8Array; list: SanctionsListWitness; pepper: Uint8Array;
+  ackSk?: bigint; ackFor?: (tid: Uint8Array, originatorRoot: Uint8Array) => TransferAckWitness };
 
 const b32 = (s: string) => { const x = Buffer.alloc(32); Buffer.from(s).copy(x, 0, 0, 32); return new Uint8Array(x); };
 const ZERO = new Uint8Array(32);
@@ -48,7 +52,23 @@ const witnesses = {
   approver_secret: (c: any) => [c.privateState, c.privateState.approver] as [PS, Uint8Array],
   sanctions_list: (c: any) => [c.privateState, c.privateState.list] as [PS, SanctionsListWitness],
   sanctions_pepper: (c: any) => [c.privateState, c.privateState.pepper] as [PS, Uint8Array],
+  // The beneficiary VASP's acknowledgement, signed over the root the gate holds for this transfer.
+  transfer_ack: (c: any, tid: Uint8Array) => {
+    const root = c.ledger.originator_root.lookup(tid);
+    const ps = c.privateState as PS;
+    return [ps, ps.ackFor ? ps.ackFor(tid, root) : signAck(ps.ackSk ?? ACK.sk, tid, ENVELOPE, root)] as [PS, TransferAckWitness];
+  },
 };
+
+// Beneficiary VASP acknowledgement key (fictitious) and the envelope it acknowledges.
+const ACK = newAckKey();
+const ACK_COMMIT = pureCircuits.ack_key_commitment(ACK.pk);
+const ENVELOPE = new Uint8Array(Buffer.from('e7'.repeat(32), 'hex'));
+const ACK_MSG = new CompactTypeVector(4, CompactTypeField);
+function signAck(sk: bigint, tid: Uint8Array, envelope: Uint8Array, root: Uint8Array): TransferAckWitness {
+  return { envelope_hash: envelope, key: jubjubSchnorrVerifyingKey(sk), signature: jubjubSchnorrSign(ACK_MSG, pureCircuits.ack_message(tid, envelope, root), sk) };
+}
+const OTHER_ACK = newAckKey();
 
 // Sanctions-list provider (fictitious) and a snapshot valid for one day from T0.
 const PROVIDER = new Uint8Array(Buffer.from('aa'.repeat(32), 'hex'));
@@ -96,6 +116,7 @@ async function passportState() {
   const issued = T0 - 3600;
   let s: any = init.data;
   s = await run(c, 'issuePassport', s, ps, T0, PASSPORT_VASP, b32('pack'), b32('1.0.0'), 1n, BigInt(issued), BigInt(issued + 31_536_000));
+  s = await run(c, 'setAckKey', s, ps, T0, PASSPORT_VASP, ACK_COMMIT);
   s = await run(c, 'issuePassport', s, ps, T0, REVOKED_VASP, b32('pack'), b32('1.0.0'), 1n, BigInt(issued), BigInt(issued + 31_536_000));
   s = await run(c, 'revokePassport', s, ps, T0, REVOKED_VASP);
   s = await run(c, 'issuePassport', s, ps, T0, SHORT_VASP, b32('pack'), b32('1.0.0'), 2n, BigInt(issued), BigInt(issued + MONTH));
@@ -128,7 +149,9 @@ async function setup(ps: PS, opts: { attested?: boolean } = {}) {
   } as any);
   // The owner registers the sanctions-list provider before any evaluation.
   const reg = await contract.circuits.registerSanctionsProvider(mk(currentContractState), PROVIDER, PROVIDER_KEY.pk);
-  return { contract, ctx: mk(reg.context.callContext.currentQueryContext.state), mk };
+  // ...and vouches for the acknowledgement key of BENEF_VASP (counts only once BENEF_VASP is attested).
+  const ak = await contract.circuits.setAttestedVaspAckKey(mk(reg.context.callContext.currentQueryContext.state), BENEF_VASP, ACK_COMMIT);
+  return { contract, ctx: mk(ak.context.callContext.currentQueryContext.state), mk };
 }
 
 /** Ledger state after a call; the next call starts from a fresh context over it. */
@@ -146,9 +169,40 @@ describe('TravelRuleGate', () => {
     assert.equal(L.fail_reason.lookup(TID), 0n);
     assert.deepEqual(L.verdict_policy.lookup(TID), POLICY);
     assert.equal(L.total_pass, 1n);
+    assert.deepEqual(L.beneficiary_vasp.lookup(TID), BENEF_VASP);
     const rel = await contract.circuits.releaseTransfer(mk(st(r)), TID);
     assert.equal(ledger(st(rel)).status.lookup(TID), 3n);
     assert.equal(ledger(st(rel)).total_released, 1n);
+    assert.deepEqual(ledger(st(rel)).travel_rule_envelope.lookup(TID), ENVELOPE);
+  });
+
+  it('ACK: release refuses an unregistered key, a signature over another envelope or root, and a key vouched for a VASP no longer attested', async () => {
+    const { contract, ctx, mk } = await setup(base());
+    const a = await contract.circuits.attestVasp(ctx, BENEF_VASP);
+    const r = await contract.circuits.evaluateTransfer(mk(st(a)), TID, POLICY);
+    await assert.rejects(() => contract.circuits.releaseTransfer(mk(st(r), base({ ackSk: OTHER_ACK.sk })), TID), /acknowledgement key is not registered/);
+    const otherEnvelope = (tid: Uint8Array, root: Uint8Array): TransferAckWitness => ({ ...signAck(ACK.sk, tid, new Uint8Array(32).fill(9), root), envelope_hash: ENVELOPE });
+    await assert.rejects(() => contract.circuits.releaseTransfer(mk(st(r), base({ ackFor: otherEnvelope })), TID), /acknowledgement signature invalid/);
+    const otherRoot = (tid: Uint8Array): TransferAckWitness => signAck(ACK.sk, tid, ENVELOPE, new Uint8Array(32).fill(7));
+    await assert.rejects(() => contract.circuits.releaseTransfer(mk(st(r), base({ ackFor: otherRoot })), TID), /acknowledgement signature invalid/);
+    // the owner's vouching counts only for attested VASPs; zero and non-owner refused
+    await assert.rejects(() => contract.circuits.setAttestedVaspAckKey(mk(st(r)), BENEF_VASP, ZERO), /must not be zero/);
+    await assert.rejects(() => contract.circuits.setAttestedVaspAckKey(mk(st(r), base({ secret: b32('not-the-owner') })), BENEF_VASP, ACK_COMMIT), /Only the VASP owner/);
+    const ok = await contract.circuits.releaseTransfer(mk(st(r)), TID);
+    assert.equal(ledger(st(ok)).status.lookup(TID), 3n);
+  });
+
+  it('ACK: a passport VASP acknowledges with the key its passport issuer recorded', async () => {
+    const { contract, ctx, mk } = await setup(base({ b: party('benef', true, PASSPORT_VASP) }));
+    const r = await contract.circuits.evaluateTransfer(ctx, TID, POLICY);
+    assert.equal(r.result, 1n);
+    const rel = await contract.circuits.releaseTransfer(mk(st(r), base({ b: party('benef', true, PASSPORT_VASP) })), TID);
+    assert.equal(ledger(st(rel)).status.lookup(TID), 3n);
+    await assert.rejects(async () => {
+      const s2 = await setup(base({ b: party('benef', true, PASSPORT_VASP) }));
+      const r2 = await s2.contract.circuits.evaluateTransfer(s2.ctx, TID, POLICY);
+      await s2.contract.circuits.releaseTransfer(s2.mk(st(r2), base({ ackSk: OTHER_ACK.sk })), TID);
+    }, /acknowledgement key is not registered/);
   });
 
   it('a zero policy hash is refused', async () => {
