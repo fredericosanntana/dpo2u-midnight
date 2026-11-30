@@ -40,7 +40,9 @@ The authority checks the pack with `sha256sum`, an Ed25519 verifier, AES-GCM, an
 - `scope.json`: commit, compiler, and for each contract its source and verifier-key hashes and its deployed address and version. It also lists the off-chain components and what is out of scope.
 - `invariants.json`: what the auditor tests, where each invariant is enforced, and which tests cover it.
 - `circuit-gating.json`: every exported circuit with its gate and its cross-contract calls, generated from the code.
-- `sample.json`: a deterministic sample of verdicts. The seed comes from the commit, the period and the population, so the operator cannot choose the sample.
+- `sample.json`: a deterministic sample of verdicts. The seed comes from the commit, the period and the population, so the operator cannot choose verdicts inside the population. The file lists every population id and its root; the auditor checks that list against all attestations the chain holds for the period, because only that check catches a verdict left out of the population.
+
+The pack is generated from the audited checkout: `--commit` must be HEAD and `compact/` must have no uncommitted change, otherwise generation stops.
 
 Invariants I5 (release acknowledgement) and I11 (controller kit gate) refer to PRs #44 and #45.
 

@@ -65,12 +65,16 @@ switch (cmd) {
     if (!order) throw new Error('unknown order');
     if (l.state(id) !== 'APPROVED') throw new Error(`order must be APPROVED to produce (is ${l.state(id)})`);
     const vaultFile = privateFile(need('vault'));
-    const records = produceRecords(order, json(vaultFile), json(need('roots')));
-    const [actor, key] = who();
-    const m = buildOrderPack({ outDir: need('out'), order, records, authorityPub: need('authority-pub'), operator: actor, operatorKeyFile: key,
-      orderLogHead: l.head(), anchors: v.anchors ? json(v.anchors) : [], generatedAt: new Date().toISOString() });
-    l.execute(id, { type: 'pack_produced', ref: m.pack_root }, actor, key);
-    fs.unlinkSync(vaultFile); // the vault extract is a private witness: deleted after use
+    let m;
+    try {
+      const records = produceRecords(order, json(vaultFile), json(need('roots')));
+      const [actor, key] = who();
+      m = buildOrderPack({ outDir: need('out'), order, records, authorityPub: need('authority-pub'), operator: actor, operatorKeyFile: key,
+        orderLogHead: l.head(), anchors: v.anchors ? json(v.anchors) : [], generatedAt: new Date().toISOString() });
+      l.execute(id, { type: 'pack_produced', ref: m.pack_root }, actor, key);
+    } finally {
+      fs.rmSync(vaultFile, { force: true }); // the vault extract is a private witness: deleted after use, also when production fails
+    }
     console.log(`pack ${m.pack_root} written to ${v.out} (${m.record_count} records); vault extract deleted`);
     break;
   }

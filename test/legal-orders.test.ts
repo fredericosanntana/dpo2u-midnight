@@ -96,6 +96,11 @@ describe('legal orders', () => {
     const i = log.receive(order('information'), 'ana-intake', keys.intake);
     assert.deepEqual(log.holds(), [T1, T2].sort()); // an information order sets no hold
     assert.equal(log.noticeAllowed(i.order_id), false);
+    // a hold starts at receipt even when the order's window starts later
+    const T3 = h('t3');
+    const later = log.receive(order('freeze', { valid_from: 1_890_000_000, scope: { transfer_ids: [T3], parties: [], fields: [] } }), 'ana-intake', keys.intake);
+    assert.ok(log.holds().includes(T3));
+    log.reject(later.order_id, 'NOT_COMPETENT', h('why'), 'ana-legal', keys.legal);
     log.reject(p.order_id, 'NOT_COMPETENT', h('why'), 'ana-legal', keys.legal);
     assert.deepEqual(log.holds(), []);
     tick(60_000_000);
@@ -150,13 +155,19 @@ describe('legal orders', () => {
     assert.deepEqual(s1.items.map((x) => x.id), s2.items.map((x) => x.id)); // input order does not matter
     assert.notDeepEqual(s1.items.map((x) => x.id), sampleOf(all, { commit: 'def5678', period: { from: '2026-01-01', to: '2026-12-31' }, size: 5 }).items.map((x) => x.id));
     const out = tmp();
-    const m = buildAuditScopePack({ outDir: out, repoRoot: ROOT, contracts: ['TravelRuleGate', 'PsavPassport'], commit: 'abc1234', period: { from: '2026-01-01', to: '2026-12-31' }, attestations: all, sampleSize: 5, generatedAt: '2026-11-30T00:00:00Z' });
+    const m = buildAuditScopePack({ outDir: out, repoRoot: ROOT, contracts: ['TravelRuleGate', 'PsavPassport'], commit: 'abc1234', period: { from: '2026-01-01', to: '2026-12-31' }, attestations: all, sampleSize: 5, generatedAt: '2026-11-30T00:00:00Z', skipCheckoutCheck: true });
     assert.deepEqual(m.files.map((f) => f.path).sort(), ['README.md', 'circuit-gating.json', 'invariants.json', 'sample.json', 'scope.json']);
     const gating = JSON.parse(fs.readFileSync(path.join(out, 'circuit-gating.json'), 'utf8'));
     assert.ok(gating.some((g: any) => g.contract === 'TravelRuleGate' && g.circuit === 'approveDisclosure' && g.gate === 'approver'));
     const scope = JSON.parse(fs.readFileSync(path.join(out, 'scope.json'), 'utf8'));
     assert.equal(scope.contracts.length, 2);
     assert.ok(scope.out_of_scope.length >= 3);
+    // without the test flag, the commit must be the checkout's HEAD
+    assert.throws(() => buildAuditScopePack({ outDir: out, repoRoot: ROOT, contracts: ['TravelRuleGate'], commit: '0000000', period: { from: 'a', to: 'b' }, attestations: [], sampleSize: 1, generatedAt: 'x' }), /does not match the checkout|not a git checkout/);
+    // the sample names its whole population, so an omitted verdict is visible to the auditor
+    const sample = JSON.parse(fs.readFileSync(path.join(out, 'sample.json'), 'utf8'));
+    assert.equal(sample.population_ids.length, 30);
+    assert.match(sample.population_root, /^[0-9a-f]{64}$/);
     assert.throws(() => buildAuditScopePack({ outDir: out, repoRoot: ROOT, contracts: ['TravelRuleGate'], commit: 'main', period: { from: 'a', to: 'b' }, attestations: [], sampleSize: 1, generatedAt: 'x' }), /commit must be/);
   });
 });

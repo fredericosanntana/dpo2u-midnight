@@ -216,7 +216,7 @@ export class LegalOrderLog {
       if (e.event !== 'RECEIVE') continue;
       const o = e.detail.order as Order;
       const s = this.state(o.order_id);
-      if ((o.kind === 'preservation' || o.kind === 'freeze') && s && s !== 'REJECTED' && s !== 'CLOSED' && now >= o.valid_from && now <= o.valid_until)
+      if ((o.kind === 'preservation' || o.kind === 'freeze') && s && s !== 'REJECTED' && s !== 'CLOSED' && now <= o.valid_until)
         o.scope.transfer_ids.forEach((t) => out.add(t));
     }
     return [...out].sort();
