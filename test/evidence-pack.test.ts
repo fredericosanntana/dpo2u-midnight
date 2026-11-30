@@ -82,7 +82,7 @@ describe('evidence pack: due diligence', () => {
     assert.equal(c('approveDisclosure').gate, 'approver');
     assert.equal(c('grantDisclosure').gate, 'owner');
     assert.deepEqual(c('evaluateTransfer').calls, ['passport.isValid']);
-    assert.deepEqual(c('releaseTransfer').calls, ['registry.hasAttestation']);
+    assert.deepEqual(c('releaseTransfer').calls, ['passport.isValid', 'passport.ackKeyCommitOf', 'registry.hasAttestation']);
     assert.match(c('evaluateTransfer').verifier_key_sha256, /^[0-9a-f]{64}$/);
     const reg = specs.find((s: any) => s.contract === 'ComplianceRegistry');
     assert.ok(reg.private_witnesses.some((w: any) => w.name === 'score_salt') && !reg.public_ledger.some((l: any) => l.name === 'attestation_scores'));
