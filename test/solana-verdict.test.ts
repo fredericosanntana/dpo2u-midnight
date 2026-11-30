@@ -48,6 +48,11 @@ describe('solana verdict relay: args and instruction data', () => {
     assert.equal(verdictFields({ ...v, source_chain: 'midnight:mainnet' }, OPTS).network, 2n);
   });
 
+  it('payment_ref hashes the base58 signature string, not its decoded bytes (gateway rule)', () => {
+    const sig = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+    assert.equal(paymentRefOf(sig), createHash('sha256').update(Buffer.from(sig, 'utf8')).digest('hex'));
+  });
+
   it('tx: a 33-byte Midnight tx id drops its 00 tag; anything else is refused', () => {
     const h = 'ab'.repeat(32);
     assert.equal(midnightTxHash(h), h);

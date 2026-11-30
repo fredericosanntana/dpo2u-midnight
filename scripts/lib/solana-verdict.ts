@@ -59,7 +59,7 @@ export function midnightTxHash(tx: string): string {
   throw new Error('tx must be a 32-byte Midnight tx hash, or a 33-byte tx id with the 00 tag');
 }
 
-/** sha256 of the x402 payment signature, as the program's payment_ref. */
+/** payment_ref: sha256 of the x402 settlement tx signature as its base58 string (UTF-8 bytes), not of the decoded 64 bytes; same rule as the gateway. */
 export const paymentRefOf = (signature: string) => createHash('sha256').update(signature, 'utf8').digest('hex');
 
 /**
