@@ -90,10 +90,15 @@ export function checkMandate(m: Mandate): string[] {
 
 /** The scope_commit registered on chain: salted, so a guessed account hash cannot be tested against it. */
 export const scopeCommit = (m: Pick<Mandate, 'scope' | 'scope_salt'>) => sha(`dpo2u/mandate-scope/v1|${canonical(m.scope)}|${m.scope_salt}`);
-/** The purpose_hash registered on chain: the canonical terms (no salt-free scope: it commits to scope_commit). */
+/**
+ * The purpose_hash registered on chain: the canonical terms, including the holder's X25519 key, so the
+ * approver approves that key and the operator can only wrap the viewing key to it (wrapViewingKey).
+ * The approver confirms off chain that the key is the holder's (e.g. from the authority's published
+ * key or a signed request) before approving.
+ */
 export function purposeHash(m: Mandate): string {
-  const { mandate_id, holder, fields, parties, legal_basis, legal_basis_text, order_id, purpose } = m;
-  return sha(canonical({ mandate_id, holder, scope_commit: scopeCommit(m), fields: [...fields].sort(), parties: [...parties].sort(), legal_basis, legal_basis_text, order_id: order_id ?? null, purpose }));
+  const { mandate_id, holder, holder_pub, fields, parties, legal_basis, legal_basis_text, order_id, purpose } = m;
+  return sha(canonical({ mandate_id, holder, holder_pub, scope_commit: scopeCommit(m), fields: [...fields].sort(), parties: [...parties].sort(), legal_basis, legal_basis_text, order_id: order_id ?? null, purpose }));
 }
 /** Arguments of MandateRegistry.registerMandate (hex for Bytes<32>). */
 export function registryArgs(m: Mandate, holderCommit: string) {
@@ -139,8 +144,12 @@ function unseal(key: Buffer, s: { nonce: string; ciphertext: string; tag: string
 
 export type WrappedKey = { format: typeof KEY_WRAP_FORMAT; mandate_id: string; version: number; eph_pub: string; nonce: string; ciphertext: string; tag: string };
 
-/** Operator side, after approval: the viewing key sealed to the holder's X25519 key (ECDH + HKDF + AES-GCM). */
-export function wrapViewingKey(master: Buffer, m: Mandate): WrappedKey {
+/**
+ * Operator side, after approval: the viewing key sealed to the holder's X25519 key (ECDH + HKDF + AES-GCM).
+ * onChainPurpose is MandateRegistry.mandate_purpose: the key must be the one the approved terms name.
+ */
+export function wrapViewingKey(master: Buffer, m: Mandate, onChainPurpose: string): WrappedKey {
+  if (onChainPurpose.toLowerCase() !== purposeHash(m)) throw new Error('mandate terms (holder key included) do not match the approved purpose hash on chain');
   const eph = generateKeyPairSync('x25519');
   const shared = diffieHellman({ privateKey: eph.privateKey, publicKey: pubOf(m.holder_pub) });
   const aad = `${KEY_WRAP_FORMAT}|${m.mandate_id}|${m.version}`;
@@ -247,6 +256,7 @@ export function verifyMandatePack(pack: MandatePack, key: Buffer, roots: Record<
     const root = roots[r.transfer_id]?.[r.party];
     if (!root) throw new Error(`no on-chain root for ${r.transfer_id} ${r.party}`);
     if (rootOf(r.commits) !== root.toLowerCase()) throw new Error(`commitments of ${r.transfer_id} ${r.party} do not reproduce the on-chain root`);
+    for (const f of query.fields) if (!r.openings[f]) throw new Error(`${f} of ${r.transfer_id} ${r.party} is missing: incomplete package`);
     for (const [f, op] of Object.entries(r.openings) as [Field, { value: string; blinding: string }][]) {
       if (fieldCommitBlinded(op.value, op.blinding) !== r.commits[FIELDS.indexOf(f)]) throw new Error(`${f} of ${r.transfer_id} ${r.party} does not open its commitment`);
       if (!query.fields.includes(f)) throw new Error(`${f} was not asked`);

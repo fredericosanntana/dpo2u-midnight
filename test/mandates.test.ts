@@ -5,7 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -85,10 +85,14 @@ describe('mandates: viewing key', () => {
     const k1 = viewingKey(MASTER, mandate());
     assert.notDeepEqual(k1, viewingKey(MASTER, mandate({ version: 2 })));
     assert.notDeepEqual(k1, viewingKey(MASTER, mandate({ valid_until: T0 + 1 })));
-    const w = wrapViewingKey(MASTER, mandate());
+    const w = wrapViewingKey(MASTER, mandate(), purposeHash(mandate()));
     assert.deepEqual(unwrapViewingKey(w, HOLDER.priv), k1);
     assert.throws(() => unwrapViewingKey(w, holderKeygen().priv));
     assert.ok(!JSON.stringify(w).includes(k1.toString('hex')));
+    // the key is wrapped only to the holder key the approved terms name
+    const other = holderKeygen();
+    assert.notEqual(purposeHash(mandate()), purposeHash(mandate({ holder_pub: other.pub })));
+    assert.throws(() => wrapViewingKey(MASTER, mandate({ holder_pub: other.pub }), purposeHash(mandate())), /do not match the approved purpose hash/);
   });
 });
 
@@ -98,7 +102,7 @@ describe('mandates: query and package', () => {
   it('the holder verifies each opening against the on-chain root; only asked fields, only in-scope parties, no salt', () => {
     const { pack, records } = answer();
     assert.equal(records, 2);
-    const out = verifyMandatePack(pack, unwrapViewingKey(wrapViewingKey(MASTER, mandate()), HOLDER.priv), ROOTS);
+    const out = verifyMandatePack(pack, unwrapViewingKey(wrapViewingKey(MASTER, mandate(), purposeHash(mandate())), HOLDER.priv), ROOTS);
     assert.deepEqual(out.records.map((r) => `${r.transfer_id === tid(1) ? 1 : 2}:${r.party}:${Object.keys(r.openings).join(',')}`).sort(), ['1:originator:name', '2:beneficiary:name']);
     const plain = JSON.stringify(out);
     for (const v of VAULT.values()) assert.ok(!plain.includes(v.salt), 'party salt leaked');
@@ -125,6 +129,22 @@ describe('mandates: query and package', () => {
     assert.throws(() => verifyMandatePack({ ...pack, query_id: h('other') }, key, ROOTS));
     const roots = { ...ROOTS, [tid(1)]: { ...ROOTS[tid(1)], originator: h('not-the-root') } };
     assert.throws(() => verifyMandatePack(pack, key, roots), /do not reproduce the on-chain root/);
+  });
+
+  it('a package missing an asked field is refused as incomplete', () => {
+    const q = query({ fields: ['name', 'document'] });
+    const { pack } = answer(mandate(), q, onChain(q));
+    const key = viewingKey(MASTER, mandate());
+    const aad = `dpo2u.mandate-pack/1|${pack.mandate_id}|${pack.version}|${pack.query_id}`;
+    const d = createDecipheriv('aes-256-gcm', key, Buffer.from(pack.nonce, 'hex'));
+    d.setAAD(Buffer.from(aad)); d.setAuthTag(Buffer.from(pack.tag, 'hex'));
+    const body = JSON.parse(Buffer.concat([d.update(Buffer.from(pack.ciphertext, 'base64')), d.final()]).toString('utf8'));
+    delete body.records[0].openings.document;
+    const nonce = randomBytes(12), c = createCipheriv('aes-256-gcm', key, nonce);
+    c.setAAD(Buffer.from(aad));
+    const ct = Buffer.concat([c.update(Buffer.from(JSON.stringify(body))), c.final()]);
+    const forged = { ...pack, nonce: nonce.toString('hex'), ciphertext: ct.toString('base64'), tag: c.getAuthTag().toString('hex') };
+    assert.throws(() => verifyMandatePack(forged, key, ROOTS), /missing: incomplete package/);
   });
 });
 
