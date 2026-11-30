@@ -185,6 +185,12 @@ export const RULES: Rule[] = [
   { contracts: ['LegalOrderRegistry'], match: /^order_targets$/, location: 'chain', cls: 'pseudonymized', purpose: 'legal_orders', what: T('digest do alvo da ordem: hash(order_id, id da transferência ou conta)', 'order target digest: hash(order_id, transfer or account id)') },
   { contracts: ['LegalOrderRegistry'], match: /^order_/, location: 'chain', cls: 'not_personal', purpose: 'legal_orders', what: T('autoridade, hash com chave do documento, tipo, janela e estado da ordem', 'authority, keyed document hash, kind, window and status of the order') },
 
+  // ── MandateRegistry ──
+  { contracts: ['MandateRegistry'], match: /^orders$/, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('contrato de ordens', 'orders contract') },
+  { contracts: ['MandateRegistry'], match: /^(mandate_scope_commit|query_hash|query_answer)$/, location: 'chain', cls: 'pseudonymized', purpose: 'disclosure', what: T('commitment do escopo do mandato e hashes da consulta e da resposta (ligáveis às contas consultadas)', 'mandate scope commitment and query and answer hashes (linkable to the accounts queried)') },
+  { contracts: ['MandateRegistry'], match: /^(mandate_\w+|query_mandate|query_version)$/, location: 'chain', cls: 'not_personal', purpose: 'disclosure', what: T('detentor (autoridade), tipo de escopo, janela, finalidade, base, ordem, orçamento, versão e estado do mandato', 'mandate holder (authority), scope kind, window, purpose, basis, order, budget, version and status') },
+  { contracts: ['MandateRegistry'], match: /^holder_secret$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo do detentor do mandato', 'mandate holder secret') },
+
   // ── registries without personal data ──
   { contracts: ['SolvencyRegistry', 'LegalSourceManifest', 'TrustStackRegistry', 'LgpdKitRegistry'], match: /./, location: 'chain', cls: 'not_personal', purpose: 'accountability', what: T('hashes, versões e vereditos de entidades, fontes legais ou kits', 'hashes, versions and verdicts of entities, legal sources or kits') },
 ];
