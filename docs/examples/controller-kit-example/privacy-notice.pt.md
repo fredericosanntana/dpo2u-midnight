@@ -1,6 +1,6 @@
 # Aviso de privacidade: Example PSAV Ltda
 
-Example PSAV Ltda trata seus dados para as finalidades abaixo. Nenhum dado pessoal seu é publicado na blockchain: lá ficam só provas e commitments que não o identificam sem dados guardados fora dela.
+Example PSAV Ltda trata seus dados para as finalidades abaixo. Nenhum identificador seu em claro (nome, documento, conta) é publicado na blockchain. Lá ficam provas e commitments pseudonimizados: eles continuam sendo dado pessoal pela LGPD e pelo GDPR, mas não o identificam sem dados que guardamos fora da cadeia, e deixam de poder ser abertos quando esses dados são eliminados.
 
 - **Registro de consentimento**: base legal LGPD art. 8, §2 (ônus da prova do consentimento) e art. 7, II / GDPR art. 7(1) and art. 6(1)(c); guardado por enquanto o consentimento valer, mais 5 anos (prazo prescricional).
 - **Due diligence de contraparte (passaporte PSAV/VASP)**: base legal LGPD art. 7, II e IX (obrigação legal; legítimo interesse do revisor identificado) / GDPR art. 6(1)(c) and (f); guardado por 5 anos após o fim da relação com a contraparte.

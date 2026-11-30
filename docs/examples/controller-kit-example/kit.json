@@ -1,8 +1,8 @@
 {
   "format": "dpo2u.controller-kit/1",
   "network": "preview",
-  "generated_at": "2026-11-30T19:24:56.697Z",
-  "repo_commit": "45d77d4",
+  "generated_at": "2026-11-30T19:39:32.376Z",
+  "repo_commit": "60f3ad2",
   "controller": {
     "name": "Example PSAV Ltda",
     "country": "BR",
@@ -1772,7 +1772,11 @@
       "mechanism_text": {
         "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
         "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
-      }
+      },
+      "purposes": [
+        "counterparty_dd",
+        "travel_rule"
+      ]
     },
     {
       "flow": "operator_hosting",
@@ -1786,7 +1790,11 @@
       "mechanism_text": {
         "pt": "mesmo país, sem transferência internacional",
         "en": "same country, no international transfer"
-      }
+      },
+      "purposes": [
+        "counterparty_dd",
+        "travel_rule"
+      ]
     },
     {
       "flow": "travel_rule_payload",
@@ -1800,7 +1808,10 @@
       "mechanism_text": {
         "pt": "mesmo país, sem transferência internacional",
         "en": "same country, no international transfer"
-      }
+      },
+      "purposes": [
+        "travel_rule"
+      ]
     },
     {
       "flow": "travel_rule_payload",
@@ -1814,7 +1825,10 @@
       "mechanism_text": {
         "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
         "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
-      }
+      },
+      "purposes": [
+        "travel_rule"
+      ]
     },
     {
       "flow": "travel_rule_payload",
@@ -1828,7 +1842,10 @@
       "mechanism_text": {
         "pt": "cláusulas-padrão contratuais da ANPD (Res. CD/ANPD 19/2024; LGPD art. 33, II, b)",
         "en": "ANPD standard contractual clauses (Resolution CD/ANPD 19/2024; LGPD art. 33, II, b)"
-      }
+      },
+      "purposes": [
+        "travel_rule"
+      ]
     },
     {
       "flow": "verdict_mirrors",
@@ -1842,7 +1859,8 @@
       "mechanism_text": {
         "pt": "sem dado pessoal (só veredito e hashes de política)",
         "en": "no personal data (verdict and policy hashes only)"
-      }
+      },
+      "purposes": []
     },
     {
       "flow": "midnight_network",
@@ -1856,7 +1874,14 @@
       "mechanism_text": {
         "pt": "só commitments salgados ou com chave; sem a abertura off-chain, os operadores de nó não identificam ninguém",
         "en": "salted or keyed commitments only; without the off-chain opening, node operators cannot identify anyone"
-      }
+      },
+      "purposes": [
+        "consent",
+        "counterparty_dd",
+        "data_subject_rights",
+        "disclosure",
+        "travel_rule"
+      ]
     }
   ],
   "risks": [
@@ -1944,5 +1969,92 @@
       },
       "residual": "medium"
     }
-  ]
+  ],
+  "purpose_terms": {
+    "consent": {
+      "id": "consent",
+      "name": {
+        "pt": "Registro de consentimento",
+        "en": "Consent records"
+      },
+      "basis_lgpd": "art. 8, §2 (ônus da prova do consentimento) e art. 7, II",
+      "basis_gdpr": "art. 7(1) and art. 6(1)(c)",
+      "retention": {
+        "pt": "enquanto o consentimento valer, mais 5 anos (prazo prescricional)",
+        "en": "while consent is valid, plus 5 years (limitation period)"
+      },
+      "subjects": {
+        "pt": "titulares que deram ou revogaram consentimento",
+        "en": "data subjects who gave or withdrew consent"
+      }
+    },
+    "counterparty_dd": {
+      "id": "counterparty_dd",
+      "name": {
+        "pt": "Due diligence de contraparte (passaporte PSAV/VASP)",
+        "en": "Counterparty due diligence (PSAV/VASP passport)"
+      },
+      "basis_lgpd": "art. 7, II e IX (obrigação legal; legítimo interesse do revisor identificado)",
+      "basis_gdpr": "art. 6(1)(c) and (f)",
+      "retention": {
+        "pt": "5 anos após o fim da relação com a contraparte",
+        "en": "5 years after the counterparty relationship ends"
+      },
+      "subjects": {
+        "pt": "revisores humanos e representantes das contrapartes",
+        "en": "human reviewers and counterparty representatives"
+      }
+    },
+    "data_subject_rights": {
+      "id": "data_subject_rights",
+      "name": {
+        "pt": "Atendimento a direitos do titular",
+        "en": "Handling data subject rights"
+      },
+      "basis_lgpd": "art. 7, II; arts. 18 e 19",
+      "basis_gdpr": "art. 6(1)(c); arts. 12 to 22",
+      "retention": {
+        "pt": "5 anos após a resposta",
+        "en": "5 years after the response"
+      },
+      "subjects": {
+        "pt": "titulares que fizeram pedidos",
+        "en": "data subjects who made requests"
+      }
+    },
+    "disclosure": {
+      "id": "disclosure",
+      "name": {
+        "pt": "Disclosure ao supervisor sob grant aprovado (four-eyes)",
+        "en": "Disclosure to the supervisor under an approved grant (four eyes)"
+      },
+      "basis_lgpd": "art. 7, II e VI (obrigação legal; exercício regular de direitos)",
+      "basis_gdpr": "art. 6(1)(c) (legal obligation)",
+      "retention": {
+        "pt": "5 anos após o fim do grant, junto com o log de disclosure",
+        "en": "5 years after the grant ends, with the disclosure log"
+      },
+      "subjects": {
+        "pt": "partes das transferências cobertas pelo grant",
+        "en": "parties to the transfers the grant covers"
+      }
+    },
+    "travel_rule": {
+      "id": "travel_rule",
+      "name": {
+        "pt": "Travel Rule e prevenção à lavagem de dinheiro (FATF R.16)",
+        "en": "Travel Rule and anti-money-laundering (FATF R.16)"
+      },
+      "basis_lgpd": "art. 7, II (obrigação legal)",
+      "basis_gdpr": "art. 6(1)(c) (legal obligation)",
+      "retention": {
+        "pt": "5 anos após a transferência (Lei 9.613/1998 art. 10; Reg. UE 2023/1113 art. 26)",
+        "en": "5 years after the transfer (Brazil Law 9.613/1998 art. 10; Regulation (EU) 2023/1113 art. 26)"
+      },
+      "subjects": {
+        "pt": "originadores e beneficiários de transferências de ativos virtuais",
+        "en": "originators and beneficiaries of virtual-asset transfers"
+      }
+    }
+  }
 }

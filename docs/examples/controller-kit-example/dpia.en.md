@@ -1,6 +1,6 @@
 # Data Protection Impact Assessment (DPIA): Example PSAV Ltda
 
-Generated from `compact/*.compact` by `src/controller-kit` (format `dpo2u.controller-kit/1`). Kit hash: see `kit.sig.json`. Network: preview. Commit: `45d77d4`.
+Generated from `compact/*.compact` by `src/controller-kit` (format `dpo2u.controller-kit/1`). Kit hash: see `kit.sig.json`. Network: preview. Commit: `60f3ad2`.
 
 ## Parties
 

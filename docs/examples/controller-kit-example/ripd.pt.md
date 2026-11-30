@@ -1,6 +1,6 @@
 # Relatório de Impacto à Proteção de Dados (RIPD): Example PSAV Ltda
 
-Gerado de `compact/*.compact` por `src/controller-kit` (formato `dpo2u.controller-kit/1`). Hash do kit: ver `kit.sig.json`. Rede: preview. Commit: `45d77d4`.
+Gerado de `compact/*.compact` por `src/controller-kit` (formato `dpo2u.controller-kit/1`). Hash do kit: ver `kit.sig.json`. Rede: preview. Commit: `60f3ad2`.
 
 ## Partes
 

@@ -1,6 +1,6 @@
 # Privacy notice: Example PSAV Ltda
 
-Example PSAV Ltda processes your data for the purposes below. None of your personal data is published on the blockchain: it holds only proofs and commitments that do not identify you without data kept off chain.
+Example PSAV Ltda processes your data for the purposes below. None of your identifiers (name, document, account) is published in clear on the blockchain. It holds pseudonymized proofs and commitments: they are still personal data under the GDPR and the LGPD, but they do not identify you without data we keep off chain, and they can no longer be opened once that data is erased.
 
 - **Consent records**: legal basis LGPD art. 8, §2 (ônus da prova do consentimento) e art. 7, II / GDPR art. 7(1) and art. 6(1)(c); kept for while consent is valid, plus 5 years (limitation period).
 - **Counterparty due diligence (PSAV/VASP passport)**: legal basis LGPD art. 7, II e IX (obrigação legal; legítimo interesse do revisor identificado) / GDPR art. 6(1)(c) and (f); kept for 5 years after the counterparty relationship ends.

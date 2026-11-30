@@ -27,7 +27,9 @@ export function shredPartyRecord(file: string, o: {
   transfer_id: string; party: 'originator' | 'beneficiary'; root: string; now: number;
   retain_until: number; holds?: string[]; early_ground?: (typeof EARLY_GROUNDS)[number]; request_id?: string;
 }): ErasureReceipt {
-  if (o.holds?.includes(o.transfer_id)) throw new Error(`transfer ${o.transfer_id} is under a legal hold: erasure suspended while the order is active`);
+  if (!Number.isFinite(o.now) || !Number.isFinite(o.retain_until)) throw new Error('now and retain_until must be finite unix times: refusing to erase without a known retention end');
+  const tid = o.transfer_id.toLowerCase();
+  if (o.holds?.some((h) => h.toLowerCase() === tid)) throw new Error(`transfer ${o.transfer_id} is under a legal hold: erasure suspended while the order is active`);
   if (o.now < o.retain_until && !o.early_ground) throw new Error(`retention runs until ${new Date(o.retain_until * 1000).toISOString()} (legal obligation, LGPD art. 16, I): refuse the erasure request with that justification`);
   if (o.early_ground && !EARLY_GROUNDS.includes(o.early_ground)) throw new Error(`early erasure ground must be one of ${EARLY_GROUNDS.join(', ')}`);
   const rec: PartyRecord = JSON.parse(fs.readFileSync(file, 'utf8'));

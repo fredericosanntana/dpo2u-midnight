@@ -14,7 +14,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { contractSpec } from '../evidence/circuit-spec.js';
 import { canonical } from '../disclosure/governance.js';
-import { PURPOSES, classify, erasureOf, type DataClass, type L, type Location } from './catalog.js';
+import { PURPOSES, classify, erasureOf, type DataClass, type L, type Location, type Purpose } from './catalog.js';
 
 export const KIT_FORMAT = 'dpo2u.controller-kit/1';
 export const SIG_FORMAT = 'dpo2u.controller-kit-signature/1';
@@ -51,13 +51,15 @@ export type ControllerConfig = {
 
 export type KitField = { name: string; type: string; location: Location; cls: DataClass; purpose: string; what: L; erasure: L };
 export type KitContract = { contract: string; source_sha256: string; fields: KitField[] };
-export type Transfer = { flow: string; destination: string; data: L; personal: DataClass; mechanism: string; mechanism_text: L };
+export type Transfer = { flow: string; destination: string; data: L; personal: DataClass; mechanism: string; mechanism_text: L; purposes: string[] };
 export type Risk = { id: string; risk: L; measures: L; residual: 'low' | 'medium' };
 export type Kit = {
   format: typeof KIT_FORMAT; network: string; generated_at: string; repo_commit: string | null;
   controller: ControllerConfig['controller']; dpo: ControllerConfig['dpo']; operator: NonNullable<ControllerConfig['operator']>;
   rights_channel: string;
   contracts: KitContract[]; purposes: string[]; transfers: Transfer[]; risks: Risk[];
+  /** The catalog terms (name, legal bases, retention, subjects) of each purpose, as the DPO signed them. */
+  purpose_terms: Record<string, Purpose>;
 };
 
 export const DEFAULT_OPERATOR = { name: 'DPO2U', country: 'BR', contact: 'contato@dpo2u.com' };
@@ -99,18 +101,20 @@ function transfersOf(c: ControllerConfig, contracts: KitContract[]): Transfer[] 
     if (flow !== 'foreign_regulator' && m === 'international_cooperation') throw new Error(`${flow} to ${dest}: international_cooperation is only for transfers to public authorities`);
     return m;
   };
-  const t = (flow: string, destination: string, data: L, personal: DataClass, m: Mechanism | 'not_personal' | 'pseudonymized_only'): Transfer =>
-    ({ flow, destination, data, personal, mechanism: m, mechanism_text: MECH_TEXT[m] });
+  const t = (flow: string, destination: string, data: L, personal: DataClass, m: Mechanism | 'not_personal' | 'pseudonymized_only', purposes: string[]): Transfer =>
+    ({ flow, destination, data, personal, mechanism: m, mechanism_text: MECH_TEXT[m], purposes: [...new Set(purposes)].sort() });
+  const purposesWhere = (pred: (f: KitField) => boolean) => contracts.flatMap((k) => k.fields.filter((f) => f.cls !== 'not_personal' && pred(f)).map((f) => f.purpose));
   const out: Transfer[] = [];
-  const anyPersonalInput = contracts.some((k) => k.fields.some((f) => f.location === 'private_input' && f.cls !== 'not_personal'));
-  if (anyPersonalInput) for (const h of c.hosting) out.push(t('operator_hosting', h.country, { pt: `entradas privadas no sistema ${h.system}`, en: `private inputs in ${h.system}` }, 'personal', mech(h.country, 'operator_hosting')));
+  const inputPurposes = purposesWhere((f) => f.location === 'private_input');
+  if (inputPurposes.length) for (const h of c.hosting) out.push(t('operator_hosting', h.country, { pt: `entradas privadas no sistema ${h.system}`, en: `private inputs in ${h.system}` }, 'personal', mech(h.country, 'operator_hosting'), inputPurposes));
   if (has('TravelRuleGate')) {
-    for (const d of [...new Set(c.counterparty_countries ?? [])]) out.push(t('travel_rule_payload', d, { pt: 'payload Travel Rule (nome, conta, documento) cifrado para a VASP beneficiária', en: 'Travel Rule payload (name, account, document) encrypted to the beneficiary VASP' }, 'personal', mech(d, 'travel_rule_payload')));
-    for (const d of [...new Set(c.foreign_regulator_countries ?? [])]) out.push(t('foreign_regulator', d, { pt: 'campos abertos sob grant aprovado', en: 'fields opened under an approved grant' }, 'personal', mech(d, 'foreign_regulator')));
-    out.push(t('verdict_mirrors', 'Stellar, Avalanche, Solana', { pt: 'veredito exportado (docs/VERDICT-FORMAT.md)', en: 'exported verdict (docs/VERDICT-FORMAT.md)' }, 'not_personal', 'not_personal'));
+    for (const d of [...new Set(c.counterparty_countries ?? [])]) out.push(t('travel_rule_payload', d, { pt: 'payload Travel Rule (nome, conta, documento) cifrado para a VASP beneficiária', en: 'Travel Rule payload (name, account, document) encrypted to the beneficiary VASP' }, 'personal', mech(d, 'travel_rule_payload'), ['travel_rule']));
+    for (const d of [...new Set(c.foreign_regulator_countries ?? [])]) out.push(t('foreign_regulator', d, { pt: 'campos abertos sob grant aprovado', en: 'fields opened under an approved grant' }, 'personal', mech(d, 'foreign_regulator'), ['disclosure']));
+    out.push(t('verdict_mirrors', 'Stellar, Avalanche, Solana', { pt: 'veredito exportado (docs/VERDICT-FORMAT.md)', en: 'exported verdict (docs/VERDICT-FORMAT.md)' }, 'not_personal', 'not_personal', []));
   }
-  if (contracts.some((k) => k.fields.some((f) => f.location === 'chain' && f.cls === 'pseudonymized')))
-    out.push(t('midnight_network', 'global (Midnight nodes and indexers)', { pt: 'estado público dos contratos', en: 'public contract state' }, 'pseudonymized', 'pseudonymized_only'));
+  const chainPurposes = purposesWhere((f) => f.location === 'chain' && f.cls === 'pseudonymized');
+  if (chainPurposes.length)
+    out.push(t('midnight_network', 'global (Midnight nodes and indexers)', { pt: 'estado público dos contratos', en: 'public contract state' }, 'pseudonymized', 'pseudonymized_only', chainPurposes));
   return out;
 }
 
@@ -151,6 +155,7 @@ export function buildKit(repoRoot: string, cfg: ControllerConfig, o: { contracts
     format: KIT_FORMAT, network: o.network, generated_at: o.generatedAt, repo_commit: o.commit ?? null,
     controller: cfg.controller, dpo: cfg.dpo, operator: cfg.operator ?? DEFAULT_OPERATOR, rights_channel: cfg.rights_channel,
     contracts, purposes, transfers, risks: risksOf(contracts, transfers),
+    purpose_terms: Object.fromEntries(purposes.map((p) => [p, PURPOSES[p]])),
   };
 }
 
@@ -178,7 +183,7 @@ export function renderAssessment(k: Kit, lang: Lang): string {
     `- ${pt ? 'Operador' : 'Processor'}: ${k.operator.name} (${k.operator.country}), ${k.operator.contact}`, '',
     pt ? '## Finalidades e bases legais' : '## Purposes and legal bases', '',
     pt ? '| Finalidade | Base legal LGPD | Base legal GDPR | Retenção | Titulares |' : '| Purpose | LGPD basis | GDPR basis | Retention | Subjects |', '|---|---|---|---|---|',
-    ...k.purposes.map((p) => { const x = PURPOSES[p]; return `| ${t(x.name)} | ${x.basis_lgpd} | ${x.basis_gdpr} | ${t(x.retention)} | ${t(x.subjects)} |`; }), '',
+    ...k.purposes.map((p) => { const x = k.purpose_terms[p]; return `| ${t(x.name)} | ${x.basis_lgpd} | ${x.basis_gdpr} | ${t(x.retention)} | ${t(x.subjects)} |`; }), '',
     pt ? '## Inventário de dados por contrato' : '## Data inventory per contract', '',
     pt ? 'Cada campo do ledger e cada entrada privada (witness) do contrato. Dado pessoal em claro nunca está na cadeia.' : 'Every ledger field and private input (witness) of the contract. Personal data in clear is never on chain.', '',
   ];
@@ -186,7 +191,7 @@ export function renderAssessment(k: Kit, lang: Lang): string {
     out.push(`### ${c.contract}`, '', `${pt ? 'Fonte' : 'Source'} sha256: \`${c.source_sha256}\``, '');
     const pers = c.fields.filter((f) => f.cls !== 'not_personal');
     if (pers.length) out.push(pt ? '| Campo | Onde | Classe | O que é | Finalidade | Eliminação |' : '| Field | Where | Class | What | Purpose | Erasure |', '|---|---|---|---|---|---|',
-      ...pers.map((f) => `| \`${f.name}\` | ${t(LOC[f.location])} | ${t(CLS[f.cls])} | ${esc(t(f.what))} | ${t(PURPOSES[f.purpose].name)} | ${esc(t(f.erasure))} |`), '');
+      ...pers.map((f) => `| \`${f.name}\` | ${t(LOC[f.location])} | ${t(CLS[f.cls])} | ${esc(t(f.what))} | ${t(k.purpose_terms[f.purpose].name)} | ${esc(t(f.erasure))} |`), '');
     const np = c.fields.filter((f) => f.cls === 'not_personal').map((f) => `\`${f.name}\``);
     out.push(`${pt ? 'Sem dado pessoal' : 'No personal data'}: ${np.join(', ') || (pt ? 'nenhum' : 'none')}`, '');
   }
@@ -210,9 +215,9 @@ export function renderRopa(k: Kit, lang: Lang): string {
   const pt = lang === 'pt';
   const out = [pt ? `# Registro das operações de tratamento (LGPD art. 37; GDPR art. 30): ${k.controller.name}` : `# Record of processing activities (GDPR art. 30; LGPD art. 37): ${k.controller.name}`, ''];
   for (const p of k.purposes) {
-    const x = PURPOSES[p];
+    const x = k.purpose_terms[p];
     const fields = k.contracts.flatMap((c) => c.fields.filter((f) => f.purpose === p && f.cls !== 'not_personal').map((f) => `${c.contract}.${f.name}`));
-    const dests = [...new Set(k.transfers.filter((tr) => tr.personal !== 'not_personal' && tr.mechanism !== 'same_country').map((tr) => `${tr.destination} (${t(tr.mechanism_text)})`))];
+    const dests = [...new Set(k.transfers.filter((tr) => tr.personal !== 'not_personal' && tr.mechanism !== 'same_country' && tr.purposes.includes(p)).map((tr) => `${tr.destination} (${t(tr.mechanism_text)})`))];
     out.push(`## ${t(x.name)}`, '',
       `- ${pt ? 'Controlador' : 'Controller'}: ${k.controller.name}; ${pt ? 'DPO' : 'DPO'}: ${k.dpo.name} (${k.dpo.contact}); ${pt ? 'operador' : 'processor'}: ${k.operator.name}`,
       `- ${pt ? 'Base legal' : 'Legal basis'}: LGPD ${x.basis_lgpd}; GDPR ${x.basis_gdpr}`,
@@ -228,10 +233,14 @@ export function renderRopa(k: Kit, lang: Lang): string {
 export function renderNotice(k: Kit, lang: Lang): string {
   const t = (x: L) => x[lang];
   const pt = lang === 'pt';
+  const pseudo = k.contracts.some((c) => c.fields.some((f) => f.location === 'chain' && f.cls === 'pseudonymized'));
   return [pt ? `# Aviso de privacidade: ${k.controller.name}` : `# Privacy notice: ${k.controller.name}`, '',
-    pt ? `${k.controller.name} trata seus dados para as finalidades abaixo. Nenhum dado pessoal seu é publicado na blockchain: lá ficam só provas e commitments que não o identificam sem dados guardados fora dela.`
-       : `${k.controller.name} processes your data for the purposes below. None of your personal data is published on the blockchain: it holds only proofs and commitments that do not identify you without data kept off chain.`, '',
-    ...k.purposes.map((p) => `- **${t(PURPOSES[p].name)}**: ${pt ? 'base legal' : 'legal basis'} LGPD ${PURPOSES[p].basis_lgpd} / GDPR ${PURPOSES[p].basis_gdpr}; ${pt ? 'guardado por' : 'kept for'} ${t(PURPOSES[p].retention)}.`), '',
+    pseudo
+      ? (pt ? `${k.controller.name} trata seus dados para as finalidades abaixo. Nenhum identificador seu em claro (nome, documento, conta) é publicado na blockchain. Lá ficam provas e commitments pseudonimizados: eles continuam sendo dado pessoal pela LGPD e pelo GDPR, mas não o identificam sem dados que guardamos fora da cadeia, e deixam de poder ser abertos quando esses dados são eliminados.`
+            : `${k.controller.name} processes your data for the purposes below. None of your identifiers (name, document, account) is published in clear on the blockchain. It holds pseudonymized proofs and commitments: they are still personal data under the GDPR and the LGPD, but they do not identify you without data we keep off chain, and they can no longer be opened once that data is erased.`)
+      : (pt ? `${k.controller.name} trata seus dados para as finalidades abaixo. Os contratos cobertos por este aviso não publicam dado pessoal seu na blockchain.`
+            : `${k.controller.name} processes your data for the purposes below. The contracts this notice covers publish none of your personal data on the blockchain.`), '',
+    ...k.purposes.map((p) => { const x = k.purpose_terms[p]; return `- **${t(x.name)}**: ${pt ? 'base legal' : 'legal basis'} LGPD ${x.basis_lgpd} / GDPR ${x.basis_gdpr}; ${pt ? 'guardado por' : 'kept for'} ${t(x.retention)}.`; }), '',
     pt ? `**Seus direitos** (LGPD art. 18; GDPR arts. 15 a 22): confirmação, acesso, correção, eliminação, portabilidade, informação sobre compartilhamento e revisão. Peça por ${k.rights_channel}. Cada pedido recebe um número registrado on-chain (DataSubjectRights) com o prazo de resposta, sem dado seu. Dados sob obrigação legal de guarda só são eliminados ao fim do prazo legal.`
        : `**Your rights** (GDPR arts. 15 to 22; LGPD art. 18): access, rectification, erasure, portability, information on sharing and review. Ask via ${k.rights_channel}. Each request gets a number recorded on chain (DataSubjectRights) with its response deadline, without any of your data. Data under a legal retention duty is erased only when that period ends.`, '',
     `${pt ? 'Encarregado (DPO)' : 'Data protection officer'}: ${k.dpo.name}, ${k.dpo.contact}.`, ''].join('\n');
@@ -309,6 +318,10 @@ export function checkKitForDeploy(repoRoot: string, dir: string, dpoPub: string,
     const now = kitContract(repoRoot, n);
     if (now.source_sha256 !== inKit.source_sha256) throw new Error(`${n} source changed since the controller kit was signed: regenerate and re-sign`);
     if (canonical(now.fields) !== canonical(inKit.fields)) throw new Error(`${n} data classification changed since the controller kit was signed: regenerate and re-sign`);
+  }
+  for (const p of k.purposes) {
+    if (!PURPOSES[p]) throw new Error(`purpose ${p} in the controller kit is no longer in the catalog: regenerate and re-sign`);
+    if (canonical(PURPOSES[p]) !== canonical(k.purpose_terms?.[p])) throw new Error(`legal basis or retention of purpose ${p} changed since the controller kit was signed: regenerate and re-sign`);
   }
   return k;
 }

@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildKit, writeKit, kitContract, dpoKeygen, signKit, verifyKit, checkKitForDeploy, kitHash, readKit, type ControllerConfig } from '../src/controller-kit/kit.js';
 import { shredPartyRecord } from '../src/controller-kit/erasure.js';
+import { PURPOSES } from '../src/controller-kit/catalog.js';
 import { controllerKitGate } from '../scripts/lib/controller-kit-gate.js';
 import { rootOfWitness } from '../src/travel-rule/payload.js';
 
@@ -64,7 +65,16 @@ describe('controller kit', () => {
     assert.match(dpia, /Data Protection Impact Assessment/);
     assert.match(dpia, /crypto-shredding/);
     assert.match(fs.readFileSync(path.join(d, 'ropa.en.md'), 'utf8'), /Record of processing activities/);
-    assert.match(fs.readFileSync(path.join(d, 'privacy-notice.pt.md'), 'utf8'), /DataSubjectRights/);
+    const notice = fs.readFileSync(path.join(d, 'privacy-notice.pt.md'), 'utf8');
+    assert.match(notice, /DataSubjectRights/);
+    assert.match(notice, /pseudonimizados: eles continuam sendo dado pessoal/); // no "no personal data" claim when commitments are on chain
+    // ROPA lists, per purpose, only the transfers of that purpose
+    const ropa = fs.readFileSync(path.join(d, 'ropa.en.md'), 'utf8');
+    const section = (name: string) => ropa.split('\n## ').find((x) => x.startsWith(name)) ?? '';
+    const tr = k.transfers.find((t) => t.flow === 'travel_rule_payload' && t.destination === 'US')!;
+    assert.deepEqual(tr.purposes, ['travel_rule']);
+    assert.ok(section(k.purpose_terms.travel_rule.name.en).includes('US ('));
+    assert.ok(!section(k.purpose_terms.data_subject_rights.name.en).includes('US ('));
   });
 
   it('refuses a transfer without a mechanism and cooperation for non-authorities', () => {
@@ -106,6 +116,20 @@ describe('controller kit', () => {
     assert.throws(() => checkKitForDeploy(repo, d, pub, 'mainnet', ['TravelRuleGate']), /source changed/);
   });
 
+  it('deploy gate: a change to a purpose\'s legal basis or retention needs a new DPO signature', () => {
+    const repo = tmp(), keys = tmp(), d = tmp();
+    fs.cpSync(path.join(ROOT, 'compact'), path.join(repo, 'compact'), { recursive: true });
+    const pub = dpoKeygen(path.join(keys, 'dpo.key'));
+    writeKit(d, buildKit(repo, CFG, { contracts: ['TravelRuleGate'], network: 'mainnet', generatedAt: AT }));
+    signKit(d, path.join(keys, 'dpo.key'), AT);
+    assert.ok(checkKitForDeploy(repo, d, pub, 'mainnet', ['TravelRuleGate']));
+    const saved = PURPOSES.travel_rule;
+    try {
+      PURPOSES.travel_rule = { ...saved, retention: { pt: '1 ano', en: '1 year' } };
+      assert.throws(() => checkKitForDeploy(repo, d, pub, 'mainnet', ['TravelRuleGate']), /legal basis or retention of purpose travel_rule changed/);
+    } finally { PURPOSES.travel_rule = saved; }
+  });
+
   it('erasure: crypto-shredding the party record, refused during retention, under hold or for another root', () => {
     const h = (s: string) => createHash('sha256').update(s).digest('hex');
     const rec = { name_hash: h('n'), account_hash: h('a'), doc_hash: h('d'), vasp_id: h('v'), salt: randomBytes(32).toString('hex') };
@@ -115,6 +139,8 @@ describe('controller kit', () => {
     const base = { transfer_id: h('t1'), party: 'originator' as const, root, now: 2_000_000_000, retain_until: 1_900_000_000 };
     assert.throws(() => shredPartyRecord(f, { ...base, retain_until: 2_100_000_000 }), /retention runs until/);
     assert.throws(() => shredPartyRecord(f, { ...base, holds: [h('t1')] }), /legal hold/);
+    assert.throws(() => shredPartyRecord(f, { ...base, holds: [h('t1').toUpperCase()] }), /legal hold/); // hold matches whatever the case of the id
+    assert.throws(() => shredPartyRecord(f, { ...base, retain_until: NaN }), /finite/);
     assert.throws(() => shredPartyRecord(f, { ...base, root: h('other') }), /does not open the given root/);
     assert.ok(fs.existsSync(f));
     const r = shredPartyRecord(f, { ...base, request_id: h('req') });
