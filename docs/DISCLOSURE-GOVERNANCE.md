@@ -48,7 +48,7 @@ A request that cites none of these, or a purpose the hash does not match, is not
 | Field | yes: bitmask 1 name, 2 account, 4 document, 8 VASP | `grant_scope`, `Claims.scope` |
 | Period | yes: expiry enforced by block time on chain and by the clock off chain | `grant_expires`, `Claims.expires_at` |
 | Purpose / case | yes: `purpose_hash` on chain; legal basis and case reference in the credential | `grant_purpose`, `Claims.legal_basis` |
-| Account / asset (all transfers of an account or asset) | not as a single grant: requested as a list of transfers | gap; would need an account- or asset-level index |
+| Account / asset (all transfers of an account or asset) | as a standing mandate (MandateRegistry, `src/mandates`; see docs/MANDATES.md) | covered since PRD item 3: private account and asset index, budget, revocation |
 
 ## 5. Who controls the keys
 
