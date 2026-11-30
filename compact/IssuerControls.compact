@@ -113,7 +113,7 @@ export ledger account_screened_root: Map<Bytes<32>, Bytes<32>>;
 
 export ledger frozen: Set<Bytes<32>>;
 export ledger freeze_order_kind: Map<Bytes<32>, Uint<8>>;   // freeze_key(account, order) -> order kind applied
-export ledger freeze_count: Map<Bytes<32>, Uint<16>>;       // account -> orders currently applied
+export ledger freeze_orders_applied: Map<Bytes<32>, Uint<16>>;       // account -> orders currently applied
 
 export ledger request_kind: Map<Bytes<32>, Uint<8>>;
 export ledger request_from: Map<Bytes<32>, Bytes<32>>;
@@ -546,8 +546,8 @@ export circuit freeze(account_id: Bytes<32>, order_id: Bytes<32>, order_kind: Ui
   const fk = freeze_key(id, oid);
   assert(!freeze_order_kind.member(fk), "Order already applied to this account");
   freeze_order_kind.insert(fk, k);
-  const n = freeze_count.member(id) ? freeze_count.lookup(id) : 0 as Uint<16>;
-  freeze_count.insert(id, (n + 1) as Uint<16>);
+  const n = freeze_orders_applied.member(id) ? freeze_orders_applied.lookup(id) : 0 as Uint<16>;
+  freeze_orders_applied.insert(id, (n + 1) as Uint<16>);
   frozen.insert(id);
   total_freezes.increment(1);
 }
@@ -562,8 +562,8 @@ export circuit unfreeze(account_id: Bytes<32>, order_id: Bytes<32>): [] {
   assert(freeze_order_kind.member(fk), "Order not applied to this account");
   assert(!orders.isActiveFor(oid, freeze_order_kind.lookup(fk), id), "The order behind the freeze is still active");
   freeze_order_kind.remove(fk);
-  const left = (freeze_count.lookup(id) - 1) as Uint<16>;
-  freeze_count.insert(id, left);
+  const left = (freeze_orders_applied.lookup(id) - 1) as Uint<16>;
+  freeze_orders_applied.insert(id, left);
   if (left == 0) {
     frozen.remove(id);
   }

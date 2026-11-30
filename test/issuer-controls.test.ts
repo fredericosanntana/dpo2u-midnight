@@ -212,7 +212,7 @@ describe('IssuerControls: freeze by order', () => {
     await sys.call('freeze', iss, [A, b32('order:freeze-3'), 2n]);
     assert.ok(sys.L.frozen.member(A));
     assert.equal(sys.L.freeze_order_kind.lookup(pure.freeze_key(A, b32('order:freeze-3'))), 2n);
-    assert.equal(sys.L.freeze_count.lookup(A), 1n);
+    assert.equal(sys.L.freeze_orders_applied.lookup(A), 1n);
     await assert.rejects(sys.call('freeze', iss, [A, b32('order:freeze-3'), 2n]), /already applied/);
     assert.equal(await sys.call('isEligible', iss, [A]), false);
     await assert.rejects(sys.call('issue', iss, [A, 1n]), /Account is frozen/);
@@ -242,7 +242,7 @@ describe('IssuerControls: freeze by order', () => {
     await sys.order(O2, 3n, [A]);
     await sys.call('freeze', iss, [A, O1, 2n]);
     await sys.call('freeze', iss, [A, O2, 3n]);
-    assert.equal(sys.L.freeze_count.lookup(A), 2n);
+    assert.equal(sys.L.freeze_orders_applied.lookup(A), 2n);
     await sys.closeOrder(O1);
     await sys.call('unfreeze', iss, [A, O1]);
     assert.ok(sys.L.frozen.member(A)); // O2 still applies
