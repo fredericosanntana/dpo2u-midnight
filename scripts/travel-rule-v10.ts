@@ -224,7 +224,7 @@ async function main() {
       const name = cmd === 'attest-self' ? 'ComplianceRegistry' : 'PsavPassport';
       const base = makeProviders(w, buildDir(ROOT, name), `${name}-v10`);
       const qw = queueIssue?.witnesses;
-      const w8 = qw ? { ...ownerWitnesses(owner!), ...Object.fromEntries(Object.entries(qw).map(([k, v]) => [k, (x: any) => [x.privateState, v]])), sponsor_secret: refuse('sponsor_secret') } : { ...ownerWitnesses(owner!),
+      const w8 = qw ? { ...ownerWitnesses(owner!, name), ...Object.fromEntries(Object.entries(qw).map(([k, v]) => [k, (x: any) => [x.privateState, v]])), sponsor_secret: refuse('sponsor_secret') } : { ...ownerWitnesses(owner!, name),
         rule_origins: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]], rule_verdicts: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
         partner_id: (x: any) => [x.privateState, b32('fictitious-partner')], commit_salt: (x: any) => [x.privateState, new Uint8Array(randomBytes(32))],
         reviewer_sig_hash: (x: any) => [x.privateState, new Uint8Array(32)], evidence_hash: (x: any) => [x.privateState, hashArg('fictitious-evidence')],

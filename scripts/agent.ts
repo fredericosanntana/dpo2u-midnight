@@ -42,7 +42,7 @@ import * as ledger from '@midnight-ntwrk/ledger-v9';
 import { MidnightBech32m, UnshieldedAddress } from '@midnight-ntwrk/wallet-sdk-address-format';
 import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, dustBalance, V10_CONTRACTS, codeVersionOf, type V9Wallet } from './lib/midnight-v9.js';
-import { ownerSecret, ownerWitnesses, scoreSalt, setScoreSalt } from './owner.js';
+import { ownerSecret, ownerWitnesses, ownerScheme, scoreSalt, setScoreSalt } from './owner.js';
 
 import * as ComplianceRegistry from '../build/ComplianceRegistry/contract/index.js';
 import * as ComplianceEscrow from '../build/ComplianceEscrow/contract/index.js';
@@ -130,7 +130,7 @@ function deploymentAddress(network: string, name: string): string {
   if (!fs.existsSync(file)) throw new Error(`${file} missing: deploy with scripts/deploy-v9.ts first`);
   const c = JSON.parse(fs.readFileSync(file, 'utf8')).contracts?.[name];
   if (!c?.contractAddress) throw new Error(`${name} not in ${file}`);
-  if (c.accessControl !== 'owner-v2') throw new Error(`${name} in ${file} was deployed without access control or with the untagged owner_commitment (owner-v1); redeploy`);
+  if (c.accessControl !== ownerScheme(name)) throw new Error(`${name} in ${file} was deployed with access control ${c.accessControl ?? 'none'}, but compact/ now uses ${ownerScheme(name)}; redeploy`);
   if (V10_CONTRACTS.has(name) && c.codeVersion !== codeVersionOf(name)) throw new Error(`${name} in ${file} is not the ${codeVersionOf(name)} layout; redeploy with scripts/deploy-v9.ts`);
   return c.contractAddress;
 }
@@ -154,7 +154,7 @@ function withFeeEstimate(ctx: V9Wallet, providers: any) {
 async function joinContract(ctx: V9Wallet, secret: Uint8Array, name: string, mod: any, extraWitnesses: Record<string, unknown> = {}) {
   const zkPath = buildPath(name);
   const compiled = (CompiledContract.make(name, mod.Contract) as any).pipe(
-    (CompiledContract as any).withWitnesses({ ...ownerWitnesses(secret), ...extraWitnesses }),
+    (CompiledContract as any).withWitnesses({ ...ownerWitnesses(secret, name), ...extraWitnesses }),
     (CompiledContract as any).withCompiledFileAssets(zkPath),
   );
   const addr = deploymentAddress(ctx.net.name, name);

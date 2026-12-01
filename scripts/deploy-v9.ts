@@ -47,7 +47,7 @@ import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';
 import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import * as Rx from 'rxjs';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, dustBalance, V10_CONTRACTS, codeVersionOf } from './lib/midnight-v9.js';
-import { ownerSecret, ownerCommit, approverCommit } from './owner.js';
+import { ownerSecret, ownerCommit, ownerScalar, ownerScheme, ownerFingerprint, approverCommit } from './owner.js';
 import { encodeContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { institutionGateInputs, institutionGate, recordInstitutionGate, companyIdBytes } from './lib/institutions.js';
 import { controllerKitGate } from './lib/controller-kit-gate.js';
@@ -97,7 +97,7 @@ const CONTRACTS: Record<string, (c: ArgCtx) => unknown[]> = {
 };
 
 /** An entry is current when it has access control and, for contracts changed in v10, the v10 code. */
-const isCurrent = (name: string, e: any) => e?.accessControl === 'owner-v2' && (!V10_CONTRACTS.has(name) || e?.codeVersion === codeVersionOf(name));
+const isCurrent = (name: string, e: any) => e?.accessControl === ownerScheme(name) && (!V10_CONTRACTS.has(name) || e?.codeVersion === codeVersionOf(name));
 
 const { values } = parseArgs({
   options: { only: { type: 'string' }, all: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, plan: { type: 'boolean', default: false },
@@ -118,7 +118,8 @@ function witnessesFor(name: string, secret: Uint8Array) {
   const declared = [...src.matchAll(/^\s*witness\s+(\w+)\s*\(/gm)].map((m) => m[1]);
   const w: Record<string, unknown> = {};
   for (const n of declared) w[n] = () => { throw new Error(`witness ${n} is not available in deploy`); };
-  w.owner_secret = (ctx: any) => [ctx.privateState, secret];
+  if (declared.includes('owner_secret')) w.owner_secret = (ctx: any) => [ctx.privateState, secret];
+  if (declared.includes('owner_scalar')) w.owner_scalar = (ctx: any) => [ctx.privateState, ownerScalar(secret, name)];
   return w;
 }
 
@@ -144,15 +145,15 @@ async function main() {
   const inst = values.institution ? institutionGateInputs({ institution: values.institution, selfCompanyId: values['self-company-id'], approverCommit: values['approver-commit'], thresholdCents: values['threshold-cents'] }) : undefined;
   const instLinked = (n: string) => { const a = addressOf(n); if (!a) throw new Error(`institution gate needs a current ${n} in ${path.basename(OUT)}: deploy the shared contracts first`); return contractRef(a); };
   const argsOf = (p: { name: string; mod: any }) => inst
-    ? [ownerCommit(p.mod, secret), inst.thresholdCents, instLinked('PsavPassport'), instLinked('ComplianceRegistry'), companyIdBytes(inst.selfCompanyId), inst.approverCommit]
-    : [ownerCommit(p.mod, secret), ...CONTRACTS[p.name]({ net: net.name, secret, mod: p.mod, addressOf })];
+    ? [ownerCommit(p.mod, secret, p.name), inst.thresholdCents, instLinked('PsavPassport'), instLinked('ComplianceRegistry'), companyIdBytes(inst.selfCompanyId), inst.approverCommit]
+    : [ownerCommit(p.mod, secret, p.name), ...CONTRACTS[p.name]({ net: net.name, secret, mod: p.mod, addressOf })];
   const existing = (name: string) => (values.institution ? institutionGate(out, values.institution) : out.contracts[name]);
   console.log(`[deploy] ${net.name}: ${plan.map((p) => p.name).join(', ')}${values.institution ? ` for institution ${values.institution}` : ''}`);
   if (dryRun) {
     for (const p of plan) {
       if (isCurrent(p.name, existing(p.name))) { console.log(`  ${p.name}: current at ${existing(p.name).contractAddress}, would skip`); continue; }
       let note: string;
-      try { const a = argsOf(p); note = `${a.length} constructor arg(s), owner_commit ${Buffer.from(a[0] as Uint8Array).toString('hex').slice(0, 12)}…`; }
+      try { const a = argsOf(p); note = `${a.length} constructor arg(s), owner ${ownerFingerprint(a[0])}…`; }
       catch (e: any) { note = names.includes('PsavPassport') || names.includes('ComplianceRegistry') ? `args resolved after its dependencies deploy (${e.message})` : `NOT deployable: ${e.message}`; }
       console.log(`  ${p.name}: ${note}`);
     }
@@ -179,7 +180,7 @@ async function main() {
     const d = c.deployTxData.public;
     const dustAfter = dustBalance(await Rx.firstValueFrom(w.facade.state()));
     const entry: Record<string, unknown> = { contractAddress: String(d.contractAddress), txId: d.txId, blockHeight: d.blockHeight,
-      deployedAt: new Date().toISOString(), compiler: 'compactc 0.36.0', accessControl: 'owner-v2',
+      deployedAt: new Date().toISOString(), compiler: 'compactc 0.36.0', accessControl: ownerScheme(p.name),
       ...(V10_CONTRACTS.has(p.name) ? { codeVersion: codeVersionOf(p.name) } : {}),
       ...(p.name === 'TravelRuleGate' ? { links: { PsavPassport: addressOf('PsavPassport'), ComplianceRegistry: addressOf('ComplianceRegistry') } } : {}),
       dustSpent: String(dustBefore - dustAfter), dustBefore: String(dustBefore), seconds: Math.round((Date.now() - t0) / 1000) };

@@ -8,7 +8,7 @@
  *
  * Runs on preview | preprod | mainnet through scripts/lib/midnight-v9.ts (MIDNIGHT_NETWORK,
  * same mainnet guard as every v9 script). Contracts come from deployment-<network>-v9.json and
- * must be owner-gated (accessControl owner-v2: per-contract tagged owner_commitment); the controller signs as owner.
+ * must be owner-gated (accessControl owner-v2 or owner-v3, as compact/ declares); the controller signs as owner.
  *
  * Accounts: account 0 is MIDNIGHT_SEED itself; account N > 0 uses
  * sha256("dpo2u/paymaster/account/" + N || seed). These addresses differ from the old v8 HD
@@ -34,7 +34,7 @@ import * as ledger from '@midnight-ntwrk/ledger-v9';
 import { MidnightBech32m, DustAddress } from '@midnight-ntwrk/wallet-sdk-address-format';
 
 import { networkConfig, openWallet, makeProviders, masterSeedHex, dustBalance, V10_CONTRACTS, codeVersionOf, type NetCfg, type V9Wallet } from './lib/midnight-v9.js';
-import { ownerWitnesses } from './owner.js';
+import { ownerWitnesses, ownerScheme } from './owner.js';
 
 // @ts-expect-error WS polyfill required for wallet sync in Node
 globalThis.WebSocket = WebSocket;
@@ -131,7 +131,7 @@ export function deploymentAddress(network: string, name: string): string {
   if (!fs.existsSync(file)) throw new Error(`${file} missing: deploy with scripts/deploy-v9.ts first`);
   const c = JSON.parse(fs.readFileSync(file, 'utf8')).contracts?.[name];
   if (!c?.contractAddress) throw new Error(`${name} not in ${file}`);
-  if (c.accessControl !== 'owner-v2') throw new Error(`${name} in ${file} was deployed without access control or with the untagged owner_commitment (owner-v1); redeploy`);
+  if (c.accessControl !== ownerScheme(name)) throw new Error(`${name} in ${file} was deployed with access control ${c.accessControl ?? 'none'}, but compact/ now uses ${ownerScheme(name)}; redeploy`);
   if (V10_CONTRACTS.has(name) && c.codeVersion !== codeVersionOf(name)) throw new Error(`${name} in ${file} is not the ${codeVersionOf(name)} layout; redeploy with scripts/deploy-v9.ts`);
   return c.contractAddress;
 }
@@ -139,7 +139,7 @@ export function deploymentAddress(network: string, name: string): string {
 export async function joinContract(ctx: WalletCtx, secret: Uint8Array, name: string, mod: any) {
   const zkPath = path.join(ROOT, 'build', name);
   const compiled = (CompiledContract.make(name, mod.Contract) as any).pipe(
-    (CompiledContract as any).withWitnesses(ownerWitnesses(secret)),
+    (CompiledContract as any).withWitnesses(ownerWitnesses(secret, name)),
     (CompiledContract as any).withCompiledFileAssets(zkPath),
   );
   const addr = deploymentAddress(ctx.net.name, name);

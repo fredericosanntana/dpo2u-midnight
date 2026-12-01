@@ -14,6 +14,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { createCircuitContext, createConstructorContext } from '@midnight-ntwrk/compact-runtime';
 import { Contract, ledger, pureCircuits } from '../build/TravelRuleGate/contract/index.js';
 import * as Passport from '../build/PsavPassport/contract/index.js';
+import { ownerScalar } from './owner.js';
 import * as Registry from '../build/ComplianceRegistry/contract/index.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './lib/sim-cross-contract.js';
 import { newProviderKey, signSanctionsList, SanctionsTree, newPepper, pepperCommitment, keyedEntries } from './lib/sanctions-list.js';
@@ -52,8 +53,8 @@ const pInit = (await passport.initialState(createConstructorContext(pps, CPK), P
 const pState = await step(passport, 'issuePassport', pInit.data, pps, b32(PASSPORT_VASP), b32('pack'), b32('1.0.0'), 0n, BigInt(NOW - 3600), BigInt(NOW - 3600 + 31_536_000));
 const regSecret = b32('demo-registry-owner');
 const rps = { s: regSecret, salt: b32('demo-score-salt') };
-const registry = new Registry.Contract({ owner_secret: (c: any) => [c.privateState, c.privateState.s], score_salt: (c: any) => [c.privateState, c.privateState.salt] } as any);
-const rInit = (await registry.initialState(createConstructorContext(rps, CPK), Registry.pureCircuits.owner_commitment(regSecret))).currentContractState;
+const registry = new Registry.Contract({ owner_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.s, 'ComplianceRegistry')], score_salt: (c: any) => [c.privateState, c.privateState.salt] } as any);
+const rInit = (await registry.initialState(createConstructorContext(rps, CPK), Registry.pureCircuits.owner_key_of(ownerScalar(regSecret, 'ComplianceRegistry')))).currentContractState;
 const rState = await step(registry, 'attestCompliance', rInit.data, rps, SELF, b32('did:demo:agent'), b32('policy-cid'), 70n, b32('ctx-demo-1'), 85n, b32('evidence-demo'));
 const cross = crossContract({
   [PASSPORT]: { state: asDeployed(pInit, pState, 'PsavPassport'), module: Passport },

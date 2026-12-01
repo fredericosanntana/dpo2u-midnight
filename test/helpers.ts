@@ -6,6 +6,10 @@
  * Runtime-specific calls (compact-runtime 0.21 / compactc 0.36) live only in this file.
  */
 import { createCircuitContext, createConstructorContext, dummyContractAddress } from '@midnight-ntwrk/compact-runtime';
+import { ownerScalar } from '../scripts/owner.js';
+
+/** Contract label for owner scalars in simulator tests (owner-v3 contracts). */
+export const TEST_CONTRACT = 'test';
 
 export type OwnerPS = { ownerSecret: Uint8Array; scoreSalt?: Uint8Array };
 
@@ -24,6 +28,7 @@ export const SCORE_SALT = b32('score-salt-test-only');
 // Superset of witnesses: contracts ignore the ones they do not declare (score_salt is ComplianceRegistry's).
 const witnesses = {
   owner_secret: (c: any) => [c.privateState, (c.privateState as OwnerPS).ownerSecret] as [OwnerPS, Uint8Array],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar((c.privateState as OwnerPS).ownerSecret, TEST_CONTRACT)] as [OwnerPS, bigint],
   score_salt: (c: any) => [c.privateState, (c.privateState as OwnerPS).scoreSalt ?? SCORE_SALT] as [OwnerPS, Uint8Array],
 };
 
@@ -33,7 +38,8 @@ const COIN_PK = '0'.repeat(64);
 export async function setupOwned<C = any>(ContractClass: any, pureCircuits: any, ...extraArgs: unknown[]): Promise<{ contract: C & any; ctx: any }> {
   const contract = new ContractClass(witnesses);
   const ps: OwnerPS = { ownerSecret: OWNER_SECRET };
-  const commit = pureCircuits.owner_commitment(OWNER_SECRET);
+  // owner-v3 contracts take the owner's Jubjub key, owner-v2 contracts the SHA-256 commitment.
+  const commit = pureCircuits.owner_key_of ? pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, TEST_CONTRACT)) : pureCircuits.owner_commitment(OWNER_SECRET);
   const { currentContractState } = await contract.initialState(createConstructorContext(ps, COIN_PK), commit, ...extraArgs);
   const ctx = createCircuitContext({
     circuitId: 'test',

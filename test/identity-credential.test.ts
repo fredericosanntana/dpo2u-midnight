@@ -12,6 +12,7 @@ import * as Agents from '../build/AgentRegistry/contract/index.js';
 import { b32, publicStateHex } from './helpers.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from '../scripts/lib/sim-cross-contract.js';
 import { credentialWitnesses, makeCredential, RevocationTree, PREDICATES, hex, type CredPS, type Claims } from '../scripts/lib/identity-credential.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 const CPK = '0'.repeat(64), ADDR = simAddress(0x1dc1), AGENTS_ADDR = simAddress(0xa9e7), T0 = 1_800_000_000;
 const OWNER = b32('registry-owner-test-only'), ISSUER = b32('kyc-issuer-secret-test-only'), HOLDER = b32('holder-secret-test-only'), STRANGER = b32('stranger');
@@ -24,8 +25,8 @@ const issuer = (rev = new RevocationTree()): CredPS => ({ issuerSecret: ISSUER, 
 
 async function setup() {
   const agentOwner = b32('agent-registry-owner');
-  const A = new Agents.Contract<any>({ owner_secret: (c: any) => [c.privateState, agentOwner] } as any);
-  const ainit = (await A.initialState(createConstructorContext({}, CPK), Agents.pureCircuits.owner_commitment(agentOwner))).currentContractState;
+  const A = new Agents.Contract<any>({ owner_scalar: (c: any) => [c.privateState, ownerScalar(agentOwner, 'AgentRegistry')] } as any);
+  const ainit = (await A.initialState(createConstructorContext({}, CPK), Agents.pureCircuits.owner_key_of(ownerScalar(agentOwner, 'AgentRegistry')))).currentContractState;
   let astate: any = ainit.data;
   for (const [did, active] of [[AGENT, true], [AGENT_OFF, false]] as const) {
     let r = await (A.circuits as any).registerAgent(createCircuitContext({ circuitId: 'r', contractAddress: AGENTS_ADDR, coinPublicKeyOrZswapState: CPK, contractState: astate, privateState: {}, time: T0 } as any), did, b32('role:buyer'));

@@ -144,7 +144,7 @@ async function main() {
     if (workloads.includes('attestCompliance') || workloads.includes('attestUseCase')) {
       const zk = path.join(ROOT, 'build', 'ComplianceRegistry');
       const mod = await import(pathToFileURL(path.join(zk, 'contract', 'index.js')).href);
-      const compiled = (CompiledContract.make('ComplianceRegistry', mod.Contract) as any).pipe((CompiledContract as any).withWitnesses(ownerWitnesses(secret)), (CompiledContract as any).withCompiledFileAssets(zk));
+      const compiled = (CompiledContract.make('ComplianceRegistry', mod.Contract) as any).pipe((CompiledContract as any).withWitnesses(ownerWitnesses(secret, 'ComplianceRegistry')), (CompiledContract as any).withCompiledFileAssets(zk));
       const cr: any = await (findDeployedContract as any)(withFeeEstimate(makeProviders(w, zk, 'ComplianceRegistry-bench')), { contractAddress: registryAddress(net.name), compiledContract: compiled, privateStateId: 'ComplianceRegistryPrivateState', initialPrivateState: {} });
       for (let i = 0; i < runs; i++) {
         if (workloads.includes('attestCompliance')) {

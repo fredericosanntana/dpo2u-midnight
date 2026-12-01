@@ -161,8 +161,8 @@ const COUNTER = /^total_|_count$|^event_count$|^deletion_requests$|^deletions_co
 /** First match wins. Keep specific rules above generic ones. */
 export const RULES: Rule[] = [
   // ── access control and secrets, every contract ──
-  { contracts: '*', match: /^(owner_commit|approver_commit)$/, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('commitment da chave de acesso', 'access-key commitment') },
-  { contracts: '*', match: /^(owner_secret|approver_secret|sponsor_secret|commit_salt|score_salt|sanctions_pepper)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo ou salt (chave, não dado do titular)', 'secret or salt (a key, not subject data)') },
+  { contracts: '*', match: /^(owner_commit|approver_commit|owner_key)$/, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('commitment ou chave pública de acesso', 'access-key commitment or public key') },
+  { contracts: '*', match: /^(owner_secret|owner_scalar|approver_secret|sponsor_secret|commit_salt|score_salt|sanctions_pepper)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo ou salt (chave, não dado do titular)', 'secret or salt (a key, not subject data)') },
   { contracts: '*', match: COUNTER, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('contador agregado', 'aggregate counter') },
 
   // ── TravelRuleGate ──
