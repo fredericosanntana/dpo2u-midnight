@@ -89,9 +89,9 @@ describe('IssuerControls: deployment', () => {
     assert.equal(hex(L.supply_commit), hex(pure.zero_supply_commitment()));
   });
 
-  it('a deployment whose approver commitment comes from the issuer secret still cannot approve with it', async () => {
-    const sys = await simulateControls(ISSUER, ISSUER, ASSET);
-    await assert.rejects(sys.call('approveClawback', newPS({ approverSecret: ISSUER }), [b32('clawback:x')]), /issuer key cannot approve/);
+  it('a deployment whose approver key comes from the issuer secret is refused at the constructor', async () => {
+    // one secret gives one key per contract, so approver_key == owner_key and the four-eyes assert fires at deploy
+    await assert.rejects(simulateControls(ISSUER, ISSUER, ASSET), /Approver must be a key apart from the issuer/);
   });
 });
 
