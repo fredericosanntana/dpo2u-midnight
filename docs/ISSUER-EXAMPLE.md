@@ -28,7 +28,7 @@ Three controls a regulated issuer needs, each publishing the least that still le
 1. *PSAV route* (`enrollPsav`, issuer only). The account belongs to an institution holding a valid `PsavPassport`. The issuer calls `passport.isValid(passport_id)` on chain. `isValid` is checked again on every `issue`, so a suspended, revoked or expired passport stops new issuance with no action from the issuer. One passport binds one account.
 2. *Credential route* (`attestCredential` by the issuer, then `enrollWithCredential` by the holder). The issuer inserts a leaf into a `HistoricMerkleTree`. The leaf is `credential_leaf(credential_hash, salt, holder_commitment(holder_secret, account_id))`. The holder proves in zero knowledge that it knows the opening of some attested leaf, then spends a nullifier scoped to this register's `asset_id`. The holder secret is part of the leaf, so the credential is not a bearer token: its opening without that secret is refused. The credential, its leaf and its position are never published.
 
-**(b) Freeze.** `freeze` and `unfreeze` (issuer only, `owner_secret` checked against `owner_commit`). The reason is stored as `reason_commitment(reason_hash, salt)`, computed inside the circuit, so a guessable case number cannot be dictionary-attacked. A frozen account can neither receive issuance nor redeem.
+**(b) Freeze.** `freeze` and `unfreeze` (issuer only, `owner_key_of(owner_scalar())` checked against `owner_key`, see [OWNER-KEY.md](OWNER-KEY.md)). The reason is stored as `reason_commitment(reason_hash, salt)`, computed inside the circuit, so a guessable case number cannot be dictionary-attacked. A frozen account can neither receive issuance nor redeem.
 
 **(c) Auditor key.** The issuer runs `registerAuditor(auditor_id, key_commit, scope, expires_at, budget)`. The auditor then uses its own key to call `requestCheck(check_id, auditor_id, account_id, rule, limit)`. The rule is 1 CAP (`balance <= limit`) or 2 FLOOR (`balance >= limit`), and it must be within the auditor's scope. The issuer answers with `answerCheck(check_id)`, a proof over the private balance. The only thing published is HOLDS (2) or VIOLATED (3), never the balance. Three guards protect the answer:
 
@@ -55,7 +55,7 @@ Three controls a regulated issuer needs, each publishing the least that still le
 | `answerCheck(check_id)` | issuer | check_id | opening | – |
 | `isEligible(account_id)`, `isAuditorActive(auditor_id)` | anyone (for composition) | id | – | `isEligible`: `isValid` |
 
-The exported pure circuits are `owner_commitment`, `holder_commitment`, `auditor_commitment`, `reason_commitment`, `credential_leaf`, `credential_nullifier`, `balance_commitment`, `zero_balance_salt` and `zero_balance_commitment`. The TypeScript side uses these same circuits, so every hash exists in one place only.
+The exported pure circuits are `owner_key_of`, `holder_commitment`, `auditor_commitment`, `reason_commitment`, `credential_leaf`, `credential_nullifier`, `balance_commitment`, `zero_balance_salt` and `zero_balance_commitment`. The TypeScript side uses these same circuits, so every hash exists in one place only.
 
 ### What is public (stated in the contract header too)
 
@@ -80,7 +80,7 @@ Nothing below has been run. Each numbered step is one transaction on preprod (tD
    - `bash scripts/compile.sh`.
    - A preprod wallet with tDUST (the same one as `deployment-preprod-v9.json`).
    - The `PsavPassport` already on preprod (`deployment-preprod-v9.json`, 154a09c7…) with one passport in PASS, issued by its owner through `scripts/travel-rule-v10.ts issue-passport`.
-1. **Deploy.** Wire `ShieldedDepositIssuer` into `scripts/deploy-v9.ts` with constructor args `(owner_commit, asset_id, passport)`, where `passport` is the `linked(c, 'PsavPassport')` already used for the gate. This is not done in this branch. Then run `MIDNIGHT_NETWORK=preprod npx tsx scripts/deploy-v9.ts --only ShieldedDepositIssuer`. Check: the address lands in `deployment-preprod-v9.json`, and the on-chain `passport` field equals the PsavPassport address.
+1. **Deploy.** Wire `ShieldedDepositIssuer` into `scripts/deploy-v9.ts` with constructor args `(owner_key, asset_id, passport)`, where `passport` is the `linked(c, 'PsavPassport')` already used for the gate. This is not done in this branch. Then run `MIDNIGHT_NETWORK=preprod npx tsx scripts/deploy-v9.ts --only ShieldedDepositIssuer`. Check: the address lands in `deployment-preprod-v9.json`, and the on-chain `passport` field equals the PsavPassport address.
 2. **`enrollPsav`** with the PASS passport. Expected: `account_kind = 1`, zero commitment. A REVIEW passport is refused with `PsavPassport is not valid`.
 3. **`attestCredential` ×3** (two decoys and one leaf built by a test holder), then **`enrollWithCredential`** by the holder. Expected: `account_kind = 2` and one nullifier, with no leaf or credential visible in the indexer.
 4. **`issue`** to the PSAV account. Expected: `balance_commit` changes and the amount appears nowhere in the transaction (check the indexer).
@@ -118,7 +118,7 @@ Written and reviewed with the Midnight Expert `compact-core` plugin (0.12.1) in 
 | R1 | Repeated auditor checks can binary-search the exact balance (privacy High; security, token, docs Medium) | **Fixed**: per-auditor check budget (`auditor_budget`, spent by `requestCheck`, `budget` at registration). Test `the check budget bounds…`. |
 | R2 | Holder commitment unsalted and reused across accounts (privacy Medium) | **Fixed**: `holder_commitment(secret, account_id)`. |
 | R3 | Freeze reason is a guessable hash (privacy Medium) | **Fixed**: salted `reason_commitment`; after the audit, computed in the circuit (A4). |
-| R4 | Config fields not `sealed` (architecture, security, token) | **Fixed**: `owner_commit`, `asset_id`, `passport` are `sealed`. |
+| R4 | Config fields not `sealed` (architecture, security, token) | **Fixed**: `owner_key` (was `owner_commit`), `asset_id`, `passport` are `sealed`. |
 | R5 | `key_commit != owner_commit` check gives false assurance (security Low) | **Fixed**: removed (the domains already differ). |
 | R6 | Credential is a bearer token (security Medium) | **Fixed**: the leaf binds `holder_commitment(holder_secret, account_id)`; enrollment takes the holder secret. Test `the credential is not a bearer token`. |
 | R7 | Nullifier linkable across deployments (security Low) | **Fixed**: nullifier scoped by `asset_id`. |

@@ -37,7 +37,7 @@ const ORDER_AUTH = b32('BR-TJSP-1VC (fictitious)');
 async function passportChain() {
   const iss = b32('passport-issuer');
   const pw: any = {
-    owner_secret: (x: any) => [x.privateState, iss],
+    owner_scalar: (x: any) => [x.privateState, ownerScalar(iss, 'PsavPassport')],
     rule_origins: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
     rule_verdicts: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
     partner_id: (x: any) => [x.privateState, b32('p')], commit_salt: (x: any) => [x.privateState, b32('s')],
@@ -45,7 +45,7 @@ async function passportChain() {
     sponsor_secret: (x: any) => [x.privateState, b32('x')],
   };
   const p = new Passport.Contract(pw);
-  const init = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_commitment(iss))).currentContractState;
+  const init = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(iss, 'PsavPassport')))).currentContractState;
   const step = async (state: any, circuit: string, ...args: unknown[]) => (await (p.circuits as any)[circuit](createCircuitContext({
     circuitId: circuit, contractAddress: PASSPORT_ADDR, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: {}, time: T0,
   } as any), ...args)).context.callContext.currentQueryContext.state;

@@ -206,7 +206,7 @@ export const RULES: Rule[] = [
   { contracts: ['IdentityCredentialRegistry'], match: /^(credentials|nullifiers)$/, location: 'chain', cls: 'pseudonymized', purpose: 'identity_credential', what: T('árvore de commitments de credenciais e nullifiers de prova por escopo', 'tree of credential commitments and per-scope proof nullifiers') },
   { contracts: ['IdentityCredentialRegistry'], match: /^(claim_\w+|agent_claim_\w+)$/, location: 'chain', cls: 'pseudonymized', purpose: 'identity_credential', what: T('predicado provado por nullifier ou agente: escopo, tipo, valor, emissor e data (sem o dado de KYC)', 'predicate proved per nullifier or agent: scope, kind, value, issuer and time (no KYC data)') },
   { contracts: ['IdentityCredentialRegistry'], match: /^(credential|credential_path|revocation_path)$/, location: 'private_input', cls: 'personal', purpose: 'identity_credential', what: T('atributos da credencial de KYC e caminhos Merkle (só o predicado sai do circuito)', 'KYC credential attributes and Merkle paths (only the predicate leaves the circuit)') },
-  { contracts: ['IdentityCredentialRegistry'], match: /^(issuer_secret|holder_secret)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo do emissor ou do titular', 'issuer or holder secret') },
+  { contracts: ['IdentityCredentialRegistry'], match: /^(issuer_secret|issuer_scalar|holder_secret)$/, location: 'private_input', cls: 'not_personal', purpose: 'operations', what: T('segredo do emissor ou do titular', 'issuer or holder secret') },
 
   // ── MandateRegistry ──
   { contracts: ['MandateRegistry'], match: /^orders$/, location: 'chain', cls: 'not_personal', purpose: 'operations', what: T('contrato de ordens', 'orders contract') },

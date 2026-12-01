@@ -57,9 +57,9 @@ const CASES = [
 
 async function simulate() {
   // Linked contracts: empty passport registry, registry with SELF attested (release needs it).
-  const pw: any = Object.fromEntries(['owner_secret', 'rule_origins', 'rule_verdicts', 'partner_id', 'commit_salt', 'reviewer_sig_hash', 'evidence_hash', 'sponsor_secret'].map((k) => [k, () => { throw new Error('unused'); }]));
+  const pw: any = Object.fromEntries(['owner_scalar', 'rule_origins', 'rule_verdicts', 'partner_id', 'commit_salt', 'reviewer_sig_hash', 'evidence_hash', 'sponsor_secret'].map((k) => [k, () => { throw new Error('unused'); }]));
   const p = new Passport.Contract(pw);
-  const pInit = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_commitment(b32('issuer')))).currentContractState;
+  const pInit = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(b32('issuer'), 'PsavPassport')))).currentContractState;
   const rs = b32('reg');
   const r = new Registry.Contract({ owner_scalar: (x: any) => [x.privateState, ownerScalar(rs, 'ComplianceRegistry')], score_salt: (x: any) => [x.privateState, b32('salt')] } as any);
   const rInit = (await r.initialState(createConstructorContext({}, CPK), Registry.pureCircuits.owner_key_of(ownerScalar(rs, 'ComplianceRegistry')))).currentContractState;

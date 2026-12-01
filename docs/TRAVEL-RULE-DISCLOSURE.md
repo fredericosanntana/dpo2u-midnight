@@ -134,7 +134,7 @@ v12 keeps a minimum `issued_at` per provider (`sanctions_provider_min_issued_at`
 - **Four eyes is checked in the circuit.** Owner and approver keys use the same per-contract derivation, so one secret gives one key: the constructor refuses `approver_key == owner_key`, and `approveDisclosure` also refuses an approving key equal to `owner_key`.
 - **Release re-checks the screening.** `releaseTransfer` refuses if the list behind the verdict has expired, or if its provider was revoked since the verdict. In that case, evaluate again.
 - **Party salts.** `evaluateTransfer` refuses zero salts and identical salts for the two parties.
-- **`owner_commitment` is domain-tagged per contract.** Deployments marked `accessControl: owner-v1` must be redeployed (`owner-v2`).
+- **Owner and approver are public keys, one per contract** ([OWNER-KEY.md](OWNER-KEY.md)). Deployments not marked `accessControl: owner-v3`, for the gate or its linked PsavPassport and ComplianceRegistry, must be redeployed.
 
 ## Payload between VASPs (FATF R.16)
 

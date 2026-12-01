@@ -9,6 +9,7 @@ import * as assert from 'node:assert/strict';
 import { createCircuitContext, createConstructorContext, dummyContractAddress, type CircuitContext } from '@midnight-ntwrk/compact-runtime';
 import * as fs from 'node:fs';
 import { publicStateHex } from './helpers.js';
+import { ownerScalar } from '../scripts/owner.js';
 import { Contract, ledger, pureCircuits } from '../build/PsavPassport/contract/index.js';
 
 type PS = {
@@ -30,7 +31,7 @@ const pad16 = (xs: number[]) => { const a = xs.map(BigInt); while (a.length < 16
 const rules = (os: number[], vs: number[]) => ({ origins: pad16(os), verdicts: pad16(vs) });
 
 const witnesses = {
-  owner_secret: (c: any) => [c.privateState, c.privateState.secret],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.secret, 'PsavPassport')],
   rule_origins: (c: any) => [c.privateState, c.privateState.origins],
   rule_verdicts: (c: any) => [c.privateState, c.privateState.verdicts],
   partner_id: (c: any) => [c.privateState, c.privateState.partnerId],
@@ -53,7 +54,7 @@ async function setup(ps: PS) {
   const contract = new Contract<PS>(witnesses as any);
   const cpk = '0'.repeat(64);
   const { currentContractState } = await contract.initialState(
-    createConstructorContext(ps, cpk), pureCircuits.owner_commitment(OWNER_SECRET));
+    createConstructorContext(ps, cpk), pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, 'PsavPassport')));
   const mk = (state: any, p: PS, t = T0): CircuitContext<PS> => createCircuitContext({
     circuitId: 'test', contractAddress: dummyContractAddress(), coinPublicKeyOrZswapState: cpk,
     contractState: state, privateState: p, time: t,
@@ -262,7 +263,6 @@ describe('PsavPassport', () => {
     await assert.rejects(() => s.contract.circuits.consentSponsorship(c.context, SID, SPONSOR), /not awaiting consent/);
     // the sponsor is a commitment, not the secret
     assert.deepEqual(l.sp_sponsor.lookup(SID), pureCircuits.sponsor_commitment(ps.sponsorSecret));
-    assert.notDeepEqual(l.sp_sponsor.lookup(SID), pureCircuits.owner_commitment(ps.sponsorSecret));
     assert.ok(!String(c.context.callContext.currentQueryContext.state).includes(hex(ps.sponsorSecret)));
     // passport leaves valid -> sponsorship inactive (suspension, expiry)
     const sus = await s.contract.circuits.suspendPassport(c.context, PID);

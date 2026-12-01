@@ -11,7 +11,7 @@ import { Contract, ledger, pureCircuits as pure } from '../build/IdentityCredent
 import * as Agents from '../build/AgentRegistry/contract/index.js';
 import { b32, publicStateHex } from './helpers.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from '../scripts/lib/sim-cross-contract.js';
-import { credentialWitnesses, makeCredential, RevocationTree, PREDICATES, hex, type CredPS, type Claims } from '../scripts/lib/identity-credential.js';
+import { credentialWitnesses, issuerKey, makeCredential, RevocationTree, PREDICATES, hex, type CredPS, type Claims } from '../scripts/lib/identity-credential.js';
 import { ownerScalar } from '../scripts/owner.js';
 
 const CPK = '0'.repeat(64), ADDR = simAddress(0x1dc1), AGENTS_ADDR = simAddress(0xa9e7), T0 = 1_800_000_000;
@@ -38,7 +38,7 @@ async function setup() {
   }
   const cross = crossContract({ [AGENTS_ADDR]: { state: asDeployed(ainit, astate, 'AgentRegistry'), module: Agents } });
   const C = new Contract<CredPS>(credentialWitnesses());
-  const { currentContractState } = await C.initialState(createConstructorContext({}, CPK), pure.owner_commitment(OWNER), contractRef(AGENTS_ADDR));
+  const { currentContractState } = await C.initialState(createConstructorContext({}, CPK), pure.owner_key_of(ownerScalar(OWNER, 'IdentityCredentialRegistry')), contractRef(AGENTS_ADDR));
   const sys = {
     state: currentContractState.data as any,
     async call(circuit: string, ps: CredPS, args: unknown[], time = T0): Promise<any> {
@@ -54,7 +54,7 @@ async function setup() {
 /** Accredited issuer, one credential for HOLDER (expires in 1 year); returns the holder's private state. */
 async function withCredential(claims = CLAIMS, expires_at = BigInt(T0 + 31_536_000)) {
   const sys = await setup();
-  await sys.call('accreditIssuer', owner, [ISSUER_ID, pure.issuer_commitment(ISSUER), new RevocationTree().root]);
+  await sys.call('accreditIssuer', owner, [ISSUER_ID, issuerKey(pure, ISSUER), new RevocationTree().root]);
   const c = makeCredential(pure, { claims, issuer_id: ISSUER_ID, expires_at, holder_commit: pure.holder_commitment(HOLDER), salt: b32('claims-salt') });
   await sys.call('issueCredential', issuer(), [ISSUER_ID, c.leaf]);
   const holder: CredPS = { holderSecret: HOLDER, credential: c.credential, revocation: new RevocationTree() };
@@ -66,12 +66,22 @@ const scope = (s: string) => b32('verifier:' + s);
 describe('IdentityCredentialRegistry: issuers', () => {
   it('only the owner accredits; only the accredited issuer inserts, and only under its own id', async () => {
     const sys = await setup();
-    await assert.rejects(sys.call('accreditIssuer', { ownerSecret: STRANGER }, [ISSUER_ID, pure.issuer_commitment(ISSUER), new RevocationTree().root]), /Only the contract owner/);
-    await sys.call('accreditIssuer', owner, [ISSUER_ID, pure.issuer_commitment(ISSUER), new RevocationTree().root]);
+    await assert.rejects(sys.call('accreditIssuer', { ownerSecret: STRANGER }, [ISSUER_ID, issuerKey(pure, ISSUER), new RevocationTree().root]), /Only the contract owner/);
+    await sys.call('accreditIssuer', owner, [ISSUER_ID, issuerKey(pure, ISSUER), new RevocationTree().root]);
     await assert.rejects(sys.call('issueCredential', { issuerSecret: STRANGER }, [ISSUER_ID, b32('leaf')]), /Only the issuer/);
     await assert.rejects(sys.call('issueCredential', issuer(), [OTHER_ISSUER, b32('leaf')]), /Unknown issuer/);
     await sys.call('issueCredential', issuer(), [ISSUER_ID, b32('leaf')]);
     assert.equal(sys.L.total_issued, 1n);
+  });
+
+  it('owner and issuer keys are public points; one secret gives the issuer a key apart from the owner', async () => {
+    const sys = await setup();
+    const xy = (k: any) => `${k.x}:${k.y}`;
+    assert.equal(xy(sys.L.owner_key), xy(pure.owner_key_of(ownerScalar(OWNER, 'IdentityCredentialRegistry'))));
+    assert.notEqual(xy(issuerKey(pure, OWNER)), xy(sys.L.owner_key));
+    // the owner's secret does not act as an issuer whose key came from another secret
+    await sys.call('accreditIssuer', owner, [ISSUER_ID, issuerKey(pure, ISSUER), new RevocationTree().root]);
+    await assert.rejects(sys.call('issueCredential', { issuerSecret: OWNER }, [ISSUER_ID, b32('leaf')]), /Only the issuer/);
   });
 
   it('claims outside their ranges are refused before issuance', () => {

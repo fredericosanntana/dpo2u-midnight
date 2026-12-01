@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import * as path from 'node:path';
 import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
 import type { Ledger, Witnesses } from '../../build/ShieldedDepositIssuer/contract/index.js';
+import { ownerScalar } from '../owner.js';
 
 export const ISSUER = 'ShieldedDepositIssuer';
 export const PASSPORT = 'PsavPassport';
@@ -55,7 +56,7 @@ type Ctx = WitnessContext<Ledger, IssuerPS>;
  */
 export function issuerWitnesses(pure: { zero_balance_salt(id: Uint8Array): Uint8Array }): Witnesses<IssuerPS> {
   return {
-    owner_secret: (c: Ctx): [IssuerPS, Uint8Array] => [c.privateState, need(c.privateState.ownerSecret, 'owner secret')],
+    owner_scalar: (c: Ctx): [IssuerPS, bigint] => [c.privateState, ownerScalar(need(c.privateState.ownerSecret, 'owner secret'), 'ShieldedDepositIssuer')],
     holder_secret: (c: Ctx): [IssuerPS, Uint8Array] => [c.privateState, need(c.privateState.holderSecret, 'holder secret')],
     auditor_secret: (c: Ctx): [IssuerPS, Uint8Array] => [c.privateState, need(c.privateState.auditorSecret, 'auditor secret')],
     credential: (c: Ctx): [IssuerPS, CredentialIn] => {
@@ -110,17 +111,17 @@ export type Command = (typeof COMMANDS)[number];
 
 type Spec = { circuit: string | null; key: string; cross: boolean; publicArgs: string[]; privateInputs: string[]; publishes: string };
 const SPEC: Record<Command, Spec> = {
-  'attest-credential': { circuit: 'attestCredential', key: 'issuer (owner_secret)', cross: false, publicArgs: ['leaf (hashed again by the tree)'], privateInputs: [], publishes: 'a new leaf hash in credentials' },
-  'enroll-psav': { circuit: 'enrollPsav', key: 'issuer (owner_secret)', cross: true, publicArgs: ['account_id', 'passport_id', 'holder_commit'], privateInputs: [], publishes: 'account kind 1, holder commitment, passport binding, zero balance commitment' },
+  'attest-credential': { circuit: 'attestCredential', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['leaf (hashed again by the tree)'], privateInputs: [], publishes: 'a new leaf hash in credentials' },
+  'enroll-psav': { circuit: 'enrollPsav', key: 'issuer (owner_scalar)', cross: true, publicArgs: ['account_id', 'passport_id', 'holder_commit'], privateInputs: [], publishes: 'account kind 1, holder commitment, passport binding, zero balance commitment' },
   'enroll-credential': { circuit: 'enrollWithCredential', key: 'holder (holder_secret + credential opening)', cross: false, publicArgs: ['account_id'], privateInputs: ['holder_secret', 'credential_hash', 'salt', 'Merkle path'], publishes: 'account kind 2, nullifier, holder commitment, zero balance commitment' },
-  issue: { circuit: 'issue', key: 'issuer (owner_secret)', cross: true, publicArgs: ['account_id'], privateInputs: ['amount', 'balance opening', 'new salt'], publishes: 'a new balance commitment (amount hidden)' },
+  issue: { circuit: 'issue', key: 'issuer (owner_scalar)', cross: true, publicArgs: ['account_id'], privateInputs: ['amount', 'balance opening', 'new salt'], publishes: 'a new balance commitment (amount hidden)' },
   redeem: { circuit: 'redeem', key: 'holder (holder_secret)', cross: false, publicArgs: ['account_id'], privateInputs: ['amount', 'balance opening', 'new salt'], publishes: 'a new balance commitment (amount hidden)' },
-  freeze: { circuit: 'freeze', key: 'issuer (owner_secret)', cross: false, publicArgs: ['account_id'], privateInputs: ['reason_hash', 'salt'], publishes: 'frozen flag + salted reason commitment' },
-  unfreeze: { circuit: 'unfreeze', key: 'issuer (owner_secret)', cross: false, publicArgs: ['account_id'], privateInputs: ['reason_hash', 'salt'], publishes: 'frozen flag cleared + salted reason commitment' },
-  'register-auditor': { circuit: 'registerAuditor', key: 'issuer (owner_secret)', cross: false, publicArgs: ['auditor_id', 'key_commit', 'scope', 'expires_at', 'budget'], privateInputs: [], publishes: 'auditor key commitment, scope, expiry, check budget' },
-  'revoke-auditor': { circuit: 'revokeAuditor', key: 'issuer (owner_secret)', cross: false, publicArgs: ['auditor_id'], privateInputs: [], publishes: 'auditor revoked' },
+  freeze: { circuit: 'freeze', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['account_id'], privateInputs: ['reason_hash', 'salt'], publishes: 'frozen flag + salted reason commitment' },
+  unfreeze: { circuit: 'unfreeze', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['account_id'], privateInputs: ['reason_hash', 'salt'], publishes: 'frozen flag cleared + salted reason commitment' },
+  'register-auditor': { circuit: 'registerAuditor', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['auditor_id', 'key_commit', 'scope', 'expires_at', 'budget'], privateInputs: [], publishes: 'auditor key commitment, scope, expiry, check budget' },
+  'revoke-auditor': { circuit: 'revokeAuditor', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['auditor_id'], privateInputs: [], publishes: 'auditor revoked' },
   'request-check': { circuit: 'requestCheck', key: 'auditor (auditor_secret)', cross: false, publicArgs: ['check_id', 'auditor_id', 'account_id', 'rule', 'limit'], privateInputs: [], publishes: 'check request (status 1) + snapshot of the balance commitment; one unit of the auditor budget spent' },
-  'answer-check': { circuit: 'answerCheck', key: 'issuer (owner_secret)', cross: false, publicArgs: ['check_id'], privateInputs: ['balance opening'], publishes: 'HOLDS (2) or VIOLATED (3), nothing else; refused if the balance moved since the request' },
+  'answer-check': { circuit: 'answerCheck', key: 'issuer (owner_scalar)', cross: false, publicArgs: ['check_id'], privateInputs: ['balance opening'], publishes: 'HOLDS (2) or VIOLATED (3), nothing else; refused if the balance moved since the request' },
   status: { circuit: null, key: 'none (indexer read)', cross: false, publicArgs: ['account_id'], privateInputs: [], publishes: 'nothing' },
 };
 

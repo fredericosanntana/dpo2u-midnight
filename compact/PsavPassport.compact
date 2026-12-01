@@ -32,7 +32,7 @@ import CompactStandardLibrary;
 //   the originating VASP, vouches for that key. setAckKey rotates it; ackKeyCommitOf returns zero when
 //   none is set.
 
-witness owner_secret(): Bytes<32>;
+witness owner_scalar(): JubjubScalar;
 witness rule_origins(): Vector<16, Uint<8>>;
 witness rule_verdicts(): Vector<16, Uint<8>>;
 // Partner identifier (CNPJ/ID digest) and the commitment salt. The salt is shared off-chain by the
@@ -45,7 +45,7 @@ witness reviewer_sig_hash(): Bytes<32>;
 witness evidence_hash(): Bytes<32>;
 witness sponsor_secret(): Bytes<32>;
 
-export ledger owner_commit: Bytes<32>;
+export ledger owner_key: JubjubPoint;
 
 export ledger partner_commit: Map<Bytes<32>, Bytes<32>>;
 export ledger pack_hash: Map<Bytes<32>, Bytes<32>>;
@@ -77,13 +77,14 @@ export struct PassportCheck {
   status: Uint<8>;
 }
 
-constructor(owner_commit_: Bytes<32>) {
-  owner_commit = disclose(owner_commit_);
+constructor(owner_key_: JubjubPoint) {
+  owner_key = disclose(owner_key_);
 }
 
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  // Domain-tagged per contract: the same secret gives a different owner_commit in each contract.
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "PsavPassport"), secret]);
+// Owner key: ecMulGenerator(scalar) on Jubjub, no hash in the check (k stays low). The scalar is derived
+// off chain per contract (scripts/owner.ts ownerScalar), so one secret gives a different key in each contract.
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 // Salted, domain-separated commitment (label keeps partner/evidence/reviewer/consent apart).
@@ -92,13 +93,13 @@ export pure circuit labeled_commit(v: Bytes<32>, salt: Bytes<32>, label: Bytes<3
   return persistentCommit<Bytes<32>>(v, s);
 }
 
-// The SPSAV sponsor's public identity: domain-tagged, so it never equals an owner_commit made from the same secret.
+// The SPSAV sponsor's public identity: a hash, never comparable to owner_key (a curve point).
 export pure circuit sponsor_commitment(secret: Bytes<32>): Bytes<32> {
   return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/psav/sponsor/v1"), secret]);
 }
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the passport issuer can do this");
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the passport issuer can do this");
 }
 
 circuit window_seconds(t: Uint<8>): Uint<64> {

@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicStateHex } from './helpers.js';
+import { ownerScalar } from '../scripts/owner.js';
 import { newPS, settle, shareOpening, plan, hex, COMMANDS, type IssuerPS } from '../scripts/lib/issuer-example.js';
 import { simulateIssuer, Issuer, pure, witnesses as W, b32, T0, P_OK, P_OK2, P_REVIEW, type Sim } from '../scripts/lib/issuer-example-sim.js';
 
@@ -69,15 +70,17 @@ describe('issuer-example: deployment', () => {
   it('constructor sets the sealed config; counters start at zero', async () => {
     const sys = await setup();
     const L = sys.L;
-    assert.equal(hex(L.owner_commit), hex(pure.owner_commitment(OWNER)));
+    const k = pure.owner_key_of(ownerScalar(OWNER, 'ShieldedDepositIssuer'));
+    assert.equal(`${L.owner_key.x}:${L.owner_key.y}`, `${k.x}:${k.y}`);
     assert.equal(hex(L.asset_id), hex(ASSET));
     assert.equal(L.total_accounts + L.total_issue_ops + L.total_redeem_ops + L.total_freezes, 0n);
   });
 
   it('role commitments are domain-separated and the holder one is bound to the account', () => {
+    // the issuer (owner) is a curve point (owner_key); the hashed roles stay apart from each other
     const s = b32('same-secret');
-    const all = [pure.owner_commitment(s), hc(s, ACC_PSAV), hc(s, ACC_CRED), pure.auditor_commitment(s)].map(hex);
-    assert.equal(new Set(all).size, 4);
+    const all = [hc(s, ACC_PSAV), hc(s, ACC_CRED), pure.auditor_commitment(s)].map(hex);
+    assert.equal(new Set(all).size, 3);
   });
 });
 
