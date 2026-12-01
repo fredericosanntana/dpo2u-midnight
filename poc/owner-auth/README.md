@@ -80,8 +80,21 @@ node --import tsx --test poc/owner-auth/owner-auth.test.ts                # beha
 
 ## Results
 
-To be filled from the measurement run: k, prover size and op counts per circuit for A, B and C, and
-proof time where a proof server is available.
+Measured on srv538623 on 2026-12-01 with compactc 0.36.0, at commit 1e2dd54. k was read with
+`midnight-export inspect` from the verifier keys.
+
+| variant | circuit | k | prover KB | ZKIR ops | persistent_hash | transient_hash | gates |
+|---|---|---:|---:|---:|---:|---:|---:|
+| A | registerAgent | 13 | 11,013 | 29 | 1 | 0 | 28 |
+| A | deactivateAgent | 13 | 11,013 | 29 | 1 | 0 | 28 |
+| B | registerAgent | **9** | **435** | 25 | 0 | 1 | 11 |
+| B | deactivateAgent | **9** | **435** | 25 | 0 | 1 | 11 |
+| B | resyncOwnerCheck (recovery only) | 13 | 11,012 | 18 | 1 | 0 | 28 |
+| C | (pending: the first run failed because `ecMulGenerator` takes a `JubjubScalar`, now fixed) | | | | | | |
+
+With variant B, the owner-only circuits drop from k = 13 to k = 9. Their prover key shrinks from about
+11 MB to 435 KB, which is 96% smaller. Only the recovery circuit keeps the SHA-256 cost. Proof time
+has not been measured yet.
 
 ## Decision this study feeds
 

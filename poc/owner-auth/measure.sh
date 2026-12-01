@@ -27,12 +27,12 @@ for dir in "$OUT"/*/; do
     z="$dir/zkir/$c.zkir"
     k="?"
     if [ -n "${MIDNIGHT_EXPORT:-}" ]; then
-      k="$("$MIDNIGHT_EXPORT" inspect --network none "$dir/keys/$c.verifier" 2>/dev/null | grep -oiE '\bk[^0-9]{0,4}[0-9]+' | grep -oE '[0-9]+$' | head -1 || true)"
+      k="$({ "$MIDNIGHT_EXPORT" inspect "$dir/keys/$c.verifier" --network none 2>/dev/null || true; } | { grep -oE 'k=[0-9]+' || true; } | head -1 | cut -d= -f2)"
       k="${k:-?}"
     fi
-    ph=$(grep -o 'persistent_hash' "$z" 2>/dev/null | wc -l)
-    th=$(grep -o 'transient_hash' "$z" 2>/dev/null | wc -l)
-    ec=$(grep -oE 'ec_mul_generator|ec_mul|ec_add|hash_to_curve' "$z" 2>/dev/null | wc -l)
+    ph=$({ grep -o 'persistent_hash' "$z" 2>/dev/null || true; } | wc -l)
+    th=$({ grep -o 'transient_hash' "$z" 2>/dev/null || true; } | wc -l)
+    ec=$({ grep -oE 'ec_mul_generator|ec_mul|ec_add|hash_to_curve' "$z" 2>/dev/null || true; } | wc -l)
     printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$name" "$c" "$k" "$(( $(stat -c %s "$p") / 1024 ))" "$ph" "$th" "$ec"
   done
 done

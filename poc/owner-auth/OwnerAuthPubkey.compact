@@ -6,14 +6,14 @@ import CompactStandardLibrary;
 // Scalar multiplication on a fixed curve does not depend on hash parameters, so it should not
 // change between compiler versions. Per-contract separation is done off chain: the operator
 // derives a distinct scalar per contract from the master secret (see owner-auth.ts).
-witness owner_scalar(): Field;
+witness owner_scalar(): JubjubScalar;
 export ledger owner_key: JubjubPoint;
 
 constructor(owner_key_: JubjubPoint) {
   owner_key = disclose(owner_key_);
 }
 
-export pure circuit owner_key_of(scalar: Field): JubjubPoint {
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
   return ecMulGenerator(scalar);
 }
 
