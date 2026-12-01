@@ -104,6 +104,9 @@ describe('travel-rule-v10: deployment', () => {
     // ... and so is an owner-v2 passport behind a current gate (the CLI writes to it with the owner key)
     const f2 = depFile(V10); const j2 = JSON.parse(fs.readFileSync(f2, 'utf8')); j2.contracts.PsavPassport.accessControl = 'owner-v2'; fs.writeFileSync(f2, JSON.stringify(j2));
     assert.throws(() => readGateDeployment(ROOT, 'preview', f2), /PsavPassport in .* uses owner-v2 access control/);
+    // ... and a gate that still links an earlier passport than the one the file records
+    const f3 = depFile(V10); const j3 = JSON.parse(fs.readFileSync(f3, 'utf8')); j3.contracts.PsavPassport.contractAddress = 'ab'.repeat(32); fs.writeFileSync(f3, JSON.stringify(j3));
+    assert.throws(() => readGateDeployment(ROOT, 'preview', f3), /links an earlier PsavPassport/);
     const f = depFile({ ...V10, links: { PsavPassport: PASSPORT } });
     const j = JSON.parse(fs.readFileSync(f, 'utf8')); delete j.contracts.ComplianceRegistry; fs.writeFileSync(f, JSON.stringify(j));
     assert.throws(() => readGateDeployment(ROOT, 'preview', f), /link to ComplianceRegistry missing/);
@@ -115,7 +118,7 @@ describe('travel-rule-v10: deployment', () => {
     let d: ReturnType<typeof readGateDeployment> | undefined; let err: Error | undefined;
     try { d = readGateDeployment(ROOT, 'preview'); } catch (e: any) { err = e; }
     if (d) assert.equal(d.gate, String(g.contractAddress).toLowerCase());
-    else assert.match(err!.message, /not the v13 layout|access control, not owner-v3|not in/);
+    else assert.match(err!.message, /not the v13 layout|access control, not owner-v3|links an earlier|not in/);
   });
 });
 
