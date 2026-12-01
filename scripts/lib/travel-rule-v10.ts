@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { codeVersionOf } from './midnight-v9.js';
 import { institutionGate } from './institutions.js';
-import { ownerScalar } from '../owner.js';
+import { ownerScalar, ownerScheme } from '../owner.js';
 
 export const GATE = 'TravelRuleGate';
 export const CALLEES = ['PsavPassport', 'ComplianceRegistry'] as const;
@@ -42,6 +42,10 @@ export function readGateDeployment(root: string, network: string, fileOverride?:
   const g = institution ? institutionGate(json, institution) : contracts[GATE];
   if (!g?.contractAddress) throw new Error(institution ? `institution ${institution} has no ${GATE} in ${file} (deploy-v9.ts --institution ${institution})` : `${GATE} not in ${file}`);
   if (g.codeVersion !== codeVersionOf(GATE)) throw new Error(`${GATE} in ${file} is not the ${codeVersionOf(GATE)} layout (got ${g.codeVersion ?? 'none'}: v12 releases without the beneficiary VASP's acknowledgement of the Travel Rule payload, v11 screens bare identifier hashes (LGPD), v10 has no in-circuit sanctions screening, older ones no PsavPassport/ComplianceRegistry link); redeploy with scripts/deploy-v9.ts`);
+  // codeVersion alone does not tell the owner layout apart: a v13 gate deployed before owner-v3 keeps
+  // owner_commit/approver_commit, so the CLI would join it and fail on the first owner or approver call.
+  const scheme = ownerScheme(GATE);
+  if (g.accessControl !== scheme) throw new Error(`${GATE} in ${file} uses ${g.accessControl ?? 'an unrecorded'} access control, not ${scheme} (owner and approver keys); redeploy with scripts/deploy-v9.ts`);
   const links = {} as Record<CalleeName, string>;
   for (const n of CALLEES) {
     const a = g.links?.[n] ?? contracts[n]?.contractAddress;

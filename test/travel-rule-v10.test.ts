@@ -45,7 +45,7 @@ function depFile(entry: Record<string, unknown>): string {
   fs.writeFileSync(f, JSON.stringify({ network: 'preview', contracts: { TravelRuleGate: entry, PsavPassport: { contractAddress: PASSPORT }, ComplianceRegistry: { contractAddress: REGISTRY } } }));
   return f;
 }
-const V10 = { contractAddress: GATE, accessControl: 'owner-v2', codeVersion: 'v13', links: { PsavPassport: PASSPORT, ComplianceRegistry: REGISTRY } };
+const V10 = { contractAddress: GATE, accessControl: 'owner-v3', codeVersion: 'v13', links: { PsavPassport: PASSPORT, ComplianceRegistry: REGISTRY } };
 
 const run = async (c: any, circuit: string, state: any, ps: any, ...args: unknown[]) =>
   (await c.circuits[circuit](createCircuitContext({ circuitId: circuit, contractAddress: simAddress(0xffff), coinPublicKeyOrZswapState: CPK, contractState: state, privateState: ps, time: T0 } as any), ...args)).context.callContext.currentQueryContext.state;
@@ -98,6 +98,9 @@ describe('travel-rule-v10: deployment', () => {
     // a v10 gate has no in-circuit sanctions screening, a v11 one screens bare identifier hashes: both refused (redeploy as v12)
     assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, codeVersion: 'v10' })), /not the v13 layout \(got v10/);
     assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, codeVersion: 'v11' })), /not the v13 layout \(got v11/);
+    // a v13 gate deployed before owner-v3 (owner_commit/approver_commit) is refused too
+    assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, accessControl: 'owner-v2' })), /uses owner-v2 access control, not owner-v3/);
+    assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, accessControl: undefined })), /unrecorded access control/);
     const f = depFile({ ...V10, links: { PsavPassport: PASSPORT } });
     const j = JSON.parse(fs.readFileSync(f, 'utf8')); delete j.contracts.ComplianceRegistry; fs.writeFileSync(f, JSON.stringify(j));
     assert.throws(() => readGateDeployment(ROOT, 'preview', f), /link to ComplianceRegistry missing/);
@@ -106,8 +109,8 @@ describe('travel-rule-v10: deployment', () => {
   it('the preview deployment file is either a current v13 gate or refused with the reason', () => {
     const f = path.join(ROOT, 'deployment-preview-v9.json');
     const g = JSON.parse(fs.readFileSync(f, 'utf8')).contracts?.TravelRuleGate;
-    if (g?.codeVersion === 'v13') assert.equal(readGateDeployment(ROOT, 'preview').gate, g.contractAddress);
-    else assert.throws(() => readGateDeployment(ROOT, 'preview'), /not the v13 layout/);
+    if (g?.codeVersion === 'v13' && g?.accessControl === 'owner-v3') assert.equal(readGateDeployment(ROOT, 'preview').gate, g.contractAddress);
+    else assert.throws(() => readGateDeployment(ROOT, 'preview'), /not the v13 layout|access control, not owner-v3/);
   });
 });
 
