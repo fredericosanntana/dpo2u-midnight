@@ -71,7 +71,7 @@ export const DATA_FLOW = `# Data flow map
 
 export const KEYS = [
   { key: 'Owner secret (DPO2U_OWNER_SECRET)', holder: 'VASP operator', storage: 'outside the VPS on mainnet; explicit, never derived from the wallet seed', rotation: 'redeploy (owner_commit or owner_key is fixed at deploy)', loss: 'no new evaluations/releases/grants; leak does not allow approving disclosures' },
-  { key: 'Approver key (DPO2U_APPROVER_SECRET / _COMMIT)', holder: 'second person (e.g. DPO)', storage: 'outside the VPS; only the commitment is needed to deploy; stdin-only on mainnet', rotation: 'redeploy the gate with a new approver_commit', loss: 'grants cannot be approved; leak alone cannot create a request' },
+  { key: 'Approver key (DPO2U_APPROVER_SECRET; public keys in DPO2U_APPROVER_KEYS)', holder: 'second person (e.g. DPO)', storage: 'outside the VPS; only the public keys (scripts/approver-keys.ts) are needed to deploy; stdin-only on mainnet', rotation: 'redeploy the contract with a new approver_key', loss: 'grants cannot be approved; leak alone cannot create a request' },
   { key: 'Disclosure issuer key', holder: 'disclosure service', storage: 'mode-600 file (loadKey refuses wider)', rotation: 'new key; old credentials stop verifying', loss: 'reissue credentials' },
   { key: 'Per-grant key', holder: 'derived (HKDF of issuer key, grant, scope, expiry)', storage: 'never stored', rotation: 'per grant', loss: 'follows the issuer key' },
   { key: 'Reviewer salt (DPO2U_REVIEWER_SALT)', holder: 'controller', storage: 'outside the chain; required on mainnet', rotation: 'new salt for new attestations', loss: 'old reviewer links unrecoverable; leak makes reviewer hashes guessable' },

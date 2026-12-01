@@ -12,6 +12,7 @@ import { newPS, hex, settleBalance, settleSupply, commitAmount, restrictionNotic
 import { simulateControls, pure, b32, T0, P_OK, P_REVIEW, type Sim } from '../scripts/lib/issuer-controls-sim.js';
 import { SanctionsTree, keyedEntries, newPepper, newProviderKey, pepperCommitment, signSanctionsList } from '../scripts/lib/sanctions-list.js';
 import * as Controls from '../build/IssuerControls/contract/index.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 const sha = (s: string) => new Uint8Array(createHash('sha256').update(s).digest());
 const ISSUER = b32('issuer-secret-test-only');
@@ -80,16 +81,17 @@ describe('IssuerControls: deployment', () => {
   it('constructor: recovery account at zero, supply at zero, approver apart from the issuer', async () => {
     const { sys } = await setup();
     const L = sys.L;
-    assert.equal(hex(L.owner_commit), hex(pure.owner_commitment(ISSUER)));
-    assert.equal(hex(L.approver_commit), hex(pure.approver_commitment(APPROVER)));
+    const xy = (k: any) => `${k.x}:${k.y}`;
+    assert.equal(xy(L.owner_key), xy(pure.owner_key_of(ownerScalar(ISSUER, 'IssuerControls'))));
+    assert.equal(xy(L.approver_key), xy(pure.owner_key_of(ownerScalar(APPROVER, 'IssuerControls'))));
     assert.equal(L.account_kind.lookup(pure.recovery_account()), 3n);
     assert.equal(hex(L.balance_commit.lookup(pure.recovery_account())), hex(pure.zero_balance_commitment(pure.recovery_account())));
     assert.equal(hex(L.supply_commit), hex(pure.zero_supply_commitment()));
   });
 
-  it('a deployment whose approver commitment comes from the issuer secret still cannot approve with it', async () => {
-    const sys = await simulateControls(ISSUER, ISSUER, ASSET);
-    await assert.rejects(sys.call('approveClawback', newPS({ approverSecret: ISSUER }), [b32('clawback:x')]), /issuer key cannot approve/);
+  it('a deployment whose approver key comes from the issuer secret is refused at the constructor', async () => {
+    // one secret gives one key per contract, so approver_key == owner_key and the four-eyes assert fires at deploy
+    await assert.rejects(simulateControls(ISSUER, ISSUER, ASSET), /Approver must be a key apart from the issuer/);
   });
 });
 

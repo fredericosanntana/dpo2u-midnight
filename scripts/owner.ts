@@ -14,7 +14,7 @@
  *   1. DPO2U_OWNER_SECRET: 32-byte hex, kept apart from the wallet seed. REQUIRED on mainnet.
  *   2. Testnets only: derived from the wallet seed, sha256("dpo2u/owner/v1" || seed).
  * The secret is never printed or written to disk.
- * Also: the ComplianceRegistry score salt and the TravelRuleGate disclosure approver key (below).
+ * Also: the ComplianceRegistry score salt and the approver key of the four-eyes contracts (below).
  */
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -91,22 +91,37 @@ export function ownerWitnesses(secret: Uint8Array, contract?: string) {
   };
 }
 
-// ── TravelRuleGate disclosure approver (second key) ──
-// approver_commit = TravelRuleGate.approver_commitment(approver_secret). The approver (e.g. the DPO)
-// holds a key apart from the owner's. For deploy only the commitment is needed:
-//   1. DPO2U_APPROVER_COMMIT: 32-byte hex commitment (the approver never hands over the secret).
-//   2. DPO2U_APPROVER_SECRET: 32-byte hex secret; the commitment is computed here.
+// ── Approver (second key: DPO or compliance) ──
+// Contracts with four eyes (TravelRuleGate, LegalOrderRegistry, MandateRegistry, IssuerControls)
+// keep approver_key = owner_key_of(ownerScalar(approver_secret, <contract>)): the same per-contract
+// derivation as the owner, so one secret gives one key and the constructor's approver_key != owner_key
+// keeps the roles on different secrets. For deploy only the public keys are needed:
+//   1. DPO2U_APPROVER_KEYS: JSON {"<Contract>": "<x hex>:<y hex>", ...}, printed on the approver's own
+//      machine by scripts/approver-keys.ts. Public keys only; the approver never hands over the secret.
+//   2. DPO2U_APPROVER_SECRET: 32-byte hex secret; the key is computed here (testnets, tests).
 //   3. Testnets only: derived from the wallet seed with its own label. Mainnet refuses this.
 // Refuses a secret equal to the owner secret.
-export function approverCommit(contractModule: any, network: string, ownerSecretBytes: Uint8Array, seedHex?: string): Uint8Array {
-  const commit = (process.env.DPO2U_APPROVER_COMMIT ?? '').trim();
-  if (commit) {
-    if (!/^[0-9a-fA-F]{64}$/.test(commit)) throw new Error('DPO2U_APPROVER_COMMIT must be 32 bytes of hex');
-    return new Uint8Array(Buffer.from(commit, 'hex'));
+
+export type KeyPoint = { x: bigint; y: bigint };
+/** "<x hex>:<y hex>" for a Jubjub key (public, safe to print and to keep on the server). */
+export const formatKey = (k: KeyPoint): string => `${k.x.toString(16).padStart(64, '0')}:${k.y.toString(16).padStart(64, '0')}`;
+export function parseKey(s: string): KeyPoint {
+  const m = /^([0-9a-fA-F]{1,64}):([0-9a-fA-F]{1,64})$/.exec(s.trim());
+  if (!m) throw new Error('A key is "<x hex>:<y hex>" (from scripts/approver-keys.ts)');
+  return { x: BigInt('0x' + m[1]), y: BigInt('0x' + m[2]) };
+}
+
+/** The approver's public key for one contract's constructor. */
+export function approverKey(contractModule: any, contract: string, network: string, ownerSecretBytes: Uint8Array, seedHex?: string): KeyPoint {
+  const raw = (process.env.DPO2U_APPROVER_KEYS ?? '').trim();
+  if (raw) {
+    let keys: Record<string, string>;
+    try { keys = JSON.parse(raw); } catch { throw new Error('DPO2U_APPROVER_KEYS must be JSON {"<Contract>": "<x hex>:<y hex>"}'); }
+    if (!keys[contract]) throw new Error(`DPO2U_APPROVER_KEYS has no key for ${contract}: run scripts/approver-keys.ts on the approver's machine`);
+    return parseKey(keys[contract]);
   }
-  const f = contractModule?.pureCircuits?.approver_commitment;
-  if (typeof f !== 'function') throw new Error('Contract has no approver_commitment pure circuit; recompile with compact/ from this branch');
-  return f(approverSecret(network, ownerSecretBytes, seedHex));
+  if (process.env.DPO2U_APPROVER_COMMIT) throw new Error('DPO2U_APPROVER_COMMIT is the old SHA-256 commitment; set DPO2U_APPROVER_KEYS (scripts/approver-keys.ts) instead');
+  return ownerCommit(contractModule, approverSecret(network, ownerSecretBytes, seedHex), contract);
 }
 
 export function approverSecret(network: string, ownerSecretBytes: Uint8Array, seedHex?: string): Uint8Array {
@@ -116,7 +131,7 @@ export function approverSecret(network: string, ownerSecretBytes: Uint8Array, se
     if (!/^[0-9a-fA-F]{64}$/.test(explicit)) throw new Error('DPO2U_APPROVER_SECRET must be 32 bytes of hex');
     s = new Uint8Array(Buffer.from(explicit, 'hex'));
   } else {
-    if (network === 'mainnet') throw new Error('Mainnet needs DPO2U_APPROVER_COMMIT or DPO2U_APPROVER_SECRET (a key apart from DPO2U_OWNER_SECRET)');
+    if (network === 'mainnet') throw new Error('Mainnet needs DPO2U_APPROVER_KEYS (public keys) or DPO2U_APPROVER_SECRET (a key apart from DPO2U_OWNER_SECRET)');
     const seed = (seedHex ?? process.env.MIDNIGHT_SEED ?? '').trim();
     if (!/^[0-9a-fA-F]+$/.test(seed)) throw new Error('Set DPO2U_APPROVER_SECRET or MIDNIGHT_SEED to derive the disclosure approver secret');
     s = new Uint8Array(createHash('sha256').update('dpo2u/approver/v1').update(Buffer.from(seed, 'hex')).digest());
@@ -125,9 +140,9 @@ export function approverSecret(network: string, ownerSecretBytes: Uint8Array, se
   return s;
 }
 
-/** Witnesses for the approver's session on TravelRuleGate (approveDisclosure). */
-export function approverWitnesses(secret: Uint8Array) {
-  return { approver_secret: (ctx: any) => [ctx.privateState, secret] as const };
+/** Witnesses for the approver's session (approveDisclosure, approveOrder, approveMandate, approveClawback...). */
+export function approverWitnesses(secret: Uint8Array, contract: string) {
+  return { approver_scalar: (ctx: any) => [ctx.privateState, ownerScalar(secret, contract)] as const };
 }
 
 /**

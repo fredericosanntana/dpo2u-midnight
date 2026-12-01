@@ -25,7 +25,7 @@ import CompactStandardLibrary;
 //      Sets status 3=RELEASED.
 //   3. grantDisclosure(..., purpose_hash): owner (VASP) REQUESTS a scoped, expiring access grant
 //      for a supervisor, with the hash of its purpose / legal basis (grant_purpose). The grant is
-//      inactive until approveDisclosure(grant_id) by a separate approver (approver_secret, e.g.
+//      inactive until approveDisclosure(grant_id) by a separate approver (approver_scalar, e.g.
 //      the DPO): the owner alone cannot open data (four-eyes). The data itself travels off-chain,
 //      encrypted under a per-grant key; the supervisor checks it against the on-chain roots with
 //      the pure circuits below.
@@ -127,8 +127,8 @@ struct SanctionsList {
 witness sanctions_list(): SanctionsList;
 // The snapshot's secret pepper (KEYED SCREENING above). Private: never disclosed.
 witness sanctions_pepper(): Bytes<32>;
-witness owner_secret(): Bytes<32>;
-witness approver_secret(): Bytes<32>;
+witness owner_scalar(): JubjubScalar;
+witness approver_scalar(): JubjubScalar;
 // The beneficiary VASP's signed acknowledgement of the Travel Rule payload (PAYLOAD ACKNOWLEDGEMENT).
 struct TransferAck {
   envelope_hash: Bytes<32>;
@@ -146,8 +146,8 @@ contract ComplianceRegistry {
   circuit hasAttestation(company_id: Bytes<32>): Uint<8>;
 }
 
-export ledger owner_commit: Bytes<32>;
-export ledger approver_commit: Bytes<32>;
+export ledger owner_key: JubjubPoint;
+export ledger approver_key: JubjubPoint;
 export ledger passport: PsavPassport;
 export ledger registry: ComplianceRegistry;
 export ledger self_company_id: Bytes<32>;
@@ -186,36 +186,34 @@ export ledger grant_approved: Set<Bytes<32>>;
 export ledger total_grants: Counter;
 
 constructor(
-  owner_commit_: Bytes<32>, threshold_cents_: Uint<64>,
+  owner_key_: JubjubPoint, threshold_cents_: Uint<64>,
   passport_: PsavPassport, registry_: ComplianceRegistry,
-  self_company_id_: Bytes<32>, approver_commit_: Bytes<32>
+  self_company_id_: Bytes<32>, approver_key_: JubjubPoint
 ) {
-  assert(approver_commit_ != owner_commit_, "Approver must differ from owner");
-  owner_commit = disclose(owner_commit_);
+  assert(approver_key_ != owner_key_, "Approver must differ from owner");
+  owner_key = disclose(owner_key_);
   threshold_cents = disclose(threshold_cents_);
   passport = disclose(passport_);
   registry = disclose(registry_);
   self_company_id = disclose(self_company_id_);
-  approver_commit = disclose(approver_commit_);
+  approver_key = disclose(approver_key_);
 }
 
-// owner_commit = owner_commitment(owner_secret) (computed off-chain by the VASP with this pure circuit).
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  // Domain-tagged per contract: the same secret gives a different owner_commit in each contract.
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "TravelRuleGate"), secret]);
+// Owner and approver keys: ecMulGenerator(scalar) on Jubjub. Both scalars are derived off chain per
+// contract with the same function (scripts/owner.ts ownerScalar), so one secret gives one key, and
+// approver_key != owner_key (constructor) keeps the two roles on different secrets.
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the VASP owner can do this");
-}
-
-// approver_commit = approver_commitment(approver_secret), a key held apart from the owner's.
-export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the VASP owner can do this");
 }
 
 circuit assert_approver(): [] {
-  assert(approver_commitment(approver_secret()) == approver_commit, "Only the disclosure approver can do this");
+  const k = owner_key_of(approver_scalar());
+  assert(k == approver_key, "Only the disclosure approver can do this");
+  assert(k != owner_key, "The owner key cannot approve a disclosure");
 }
 
 // Salted commitment of ONE field. label separates the fields so each opens independently.
@@ -455,11 +453,7 @@ export circuit grantDisclosure(
 
 // Second key: the approver (not the owner) activates a requested grant.
 export circuit approveDisclosure(grant_id: Bytes<32>): [] {
-  assert_approver();
-  // Four eyes, in-circuit: the constructor's approver_commit != owner_commit cannot catch the owner
-  // registering approver_commitment(owner_secret) (different domains), so the approver's secret must
-  // not open the owner commitment.
-  assert(owner_commitment(approver_secret()) != owner_commit, "The owner key cannot approve a disclosure");
+  assert_approver(); // four eyes: refuses the owner's key too
   assert(grant_scope.member(disclose(grant_id)), "Unknown grant");
   assert(!grant_revoked.member(disclose(grant_id)), "Grant revoked");
   assert(!grant_approved.member(disclose(grant_id)), "Grant already approved");

@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import type { WitnessContext } from '@midnight-ntwrk/compact-runtime';
 import type { Ledger, Witnesses } from '../../build/IssuerControls/contract/index.js';
 import type { SanctionsListWitness, SanctionsPath, SanctionsTree } from './sanctions-list.js';
+import { ownerScalar } from '../owner.js';
 
 export type Opening = { value: bigint; salt: Uint8Array };
 export type Identity = { id_hash: Uint8Array; salt: Uint8Array };
@@ -57,8 +58,8 @@ const salt = (ps: ControlsPS) => (ps.saltSource ? ps.saltSource() : new Uint8Arr
 
 export function controlsWitnesses(pure: Pure): Witnesses<ControlsPS> {
   return {
-    owner_secret: (c: Ctx) => [c.privateState, need(c.privateState.ownerSecret, 'issuer secret')],
-    approver_secret: (c: Ctx) => [c.privateState, need(c.privateState.approverSecret, 'approver secret')],
+    owner_scalar: (c: Ctx) => [c.privateState, ownerScalar(need(c.privateState.ownerSecret, 'issuer secret'), 'IssuerControls')],
+    approver_scalar: (c: Ctx) => [c.privateState, ownerScalar(need(c.privateState.approverSecret, 'approver secret'), 'IssuerControls')],
     holder_secret: (c: Ctx) => [c.privateState, need(c.privateState.holderSecret, 'holder secret')],
     balance_opening: (c: Ctx, id: Uint8Array) =>
       [c.privateState, c.privateState.book.get(hex(id)) ?? { value: 0n, salt: pure.zero_balance_salt(id) }],

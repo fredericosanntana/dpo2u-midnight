@@ -50,8 +50,8 @@ npm test          # node --import tsx --test test/*.test.ts
   checks you could not run.
 - Units: 1 DUST = 10^15 SPECK. DUST is not transferable.
 - Secrets never go in the repo, logs or docs: seeds, `DPO2U_OWNER_SECRET` (kept separate from the
-  seed) and the approver key. On mainnet only `DPO2U_APPROVER_COMMIT` lives on the server; the
-  approver key stays on the approver's machine.
+  seed) and the approver key. On mainnet only the approver's public keys (`DPO2U_APPROVER_KEYS`, from
+  `scripts/approver-keys.ts`) live on the server; the approver secret stays on the approver's machine.
 - Private witnesses (passport preimages, transfer witnesses) are read from restricted files and
   deleted after use; never add them to queue items, the ledger or HTTP responses.
 - When editing duplicated code, check that the text you replace is unique: a scripted replace once

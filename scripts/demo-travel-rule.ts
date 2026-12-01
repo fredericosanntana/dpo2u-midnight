@@ -65,7 +65,7 @@ type PS = { o: any; b: any; amount: bigint };
 const contract = new Contract<PS>({
   originator_data: (c: any) => [c.privateState, c.privateState.o], beneficiary_data: (c: any) => [c.privateState, c.privateState.b],
   transfer_amount: (c: any) => [c.privateState, c.privateState.amount], sanctions_path: (c: any, key: bigint) => [c.privateState, TREE.path(key)],
-  owner_secret: (c: any) => [c.privateState, OWNER], approver_secret: (c: any) => [c.privateState, APPROVER],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar(OWNER, 'TravelRuleGate')], approver_scalar: (c: any) => [c.privateState, ownerScalar(APPROVER, 'TravelRuleGate')],
   sanctions_list: (c: any) => [c.privateState, LIST], sanctions_pepper: (c: any) => [c.privateState, PEPPER],
   // v13: the beneficiary VASP's signed acknowledgement of the payload (fictitious key, fixed envelope hash)
   transfer_ack: (c: any, tid: Uint8Array) => [c.privateState, ackWitness(signAck({ pureCircuits } as any, ACK.sk, { transfer_id: Buffer.from(tid).toString('hex'), envelope_hash: 'e7'.repeat(32), originator_root: Buffer.from(c.ledger.originator_root.lookup(tid)).toString('hex') }))],
@@ -79,8 +79,8 @@ const PEPPER = newPepper();
 const TREE = new SanctionsTree(keyedEntries(PEPPER, ['11'.repeat(32)]));
 const LIST = signSanctionsList({ pureCircuits } as any, providerKey.sk, { provider_id: PROVIDER, list_root: TREE.rootBytes, pepper_commit: pepperCommitment(PEPPER), issued_at: BigInt(NOW - 3600), valid_until: BigInt(NOW + 86_400) });
 
-const { currentContractState } = await contract.initialState(createConstructorContext({} as any, CPK), pureCircuits.owner_commitment(OWNER), 100_000n,
-  contractRef(PASSPORT), contractRef(REGISTRY), SELF, pureCircuits.approver_commitment(APPROVER));
+const { currentContractState } = await contract.initialState(createConstructorContext({} as any, CPK), pureCircuits.owner_key_of(ownerScalar(OWNER, 'TravelRuleGate')), 100_000n,
+  contractRef(PASSPORT), contractRef(REGISTRY), SELF, pureCircuits.owner_key_of(ownerScalar(APPROVER, 'TravelRuleGate')));
 let state: any = currentContractState;
 const run = async <T>(ps: PS, f: (ctx: any) => Promise<{ context: any; result: T }>) => {
   const r = await f(createCircuitContext({

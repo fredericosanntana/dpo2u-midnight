@@ -49,8 +49,8 @@ const witnesses = {
   beneficiary_data: (c: any) => [c.privateState, c.privateState.b] as [PS, Party],
   transfer_amount: (c: any) => [c.privateState, c.privateState.amount] as [PS, bigint],
   sanctions_path: (c: any, key: bigint) => [c.privateState, (c.privateState.pathFor ?? ((k: bigint) => c.privateState.tree.path(k)))(key)] as [PS, SanctionsPath],
-  owner_secret: (c: any) => [c.privateState, c.privateState.secret] as [PS, Uint8Array],
-  approver_secret: (c: any) => [c.privateState, c.privateState.approver] as [PS, Uint8Array],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.secret, 'TravelRuleGate')] as [PS, bigint],
+  approver_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.approver, 'TravelRuleGate')] as [PS, bigint],
   sanctions_list: (c: any) => [c.privateState, c.privateState.list] as [PS, SanctionsListWitness],
   sanctions_pepper: (c: any) => [c.privateState, c.privateState.pepper] as [PS, Uint8Array],
   // The beneficiary VASP's acknowledgement, signed over the root the gate holds for this transfer.
@@ -142,8 +142,8 @@ async function setup(ps: PS, opts: { attested?: boolean } = {}) {
     [REGISTRY]: { state: await registryState(opts.attested ?? true), module: Registry },
   });
   const { currentContractState } = await contract.initialState(
-    createConstructorContext(ps, CPK), pureCircuits.owner_commitment(OWNER_SECRET), THRESHOLD,
-    contractRef(PASSPORT), contractRef(REGISTRY), SELF_COMPANY, pureCircuits.approver_commitment(APPROVER_SECRET));
+    createConstructorContext(ps, CPK), pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, 'TravelRuleGate')), THRESHOLD,
+    contractRef(PASSPORT), contractRef(REGISTRY), SELF_COMPANY, pureCircuits.owner_key_of(ownerScalar(APPROVER_SECRET, 'TravelRuleGate')));
   const mk = (state: any, p: PS = ps, t = T0): CircuitContext<PS> => createCircuitContext({
     circuitId: 'test', contractAddress: GATE, coinPublicKeyOrZswapState: CPK,
     contractState: state, privateState: p, time: t, parentBlockHash: SIM_BLOCK_HASH, crossContract: cross,
@@ -373,9 +373,9 @@ describe('TravelRuleGate', () => {
     assert.equal(ledger(st(c1)).status.member(TID), false);
   });
 
-  it('constructor refuses approver_commit equal to owner_commit', async () => {
+  it('constructor refuses approver_key equal to owner_key', async () => {
     const contract = new Contract<PS>(witnesses as any);
-    const oc = pureCircuits.owner_commitment(OWNER_SECRET);
+    const oc = pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, 'TravelRuleGate'));
     await assert.rejects(async () => contract.initialState(createConstructorContext(base(), CPK), oc, THRESHOLD,
       contractRef(PASSPORT), contractRef(REGISTRY), SELF_COMPANY, oc), /Approver must differ from owner/);
   });
@@ -493,19 +493,11 @@ describe('TravelRuleGate', () => {
     assert.equal(ledger(st(ok)).status.lookup(TID), 3n);
   });
 
-  it('HARDENING: four eyes in-circuit: an approver_commit built from the OWNER secret still cannot approve', async () => {
+  it('HARDENING: four eyes: the owner secret gives exactly the owner key, so the constructor refuses it as approver', async () => {
     const contract = new Contract<PS>(witnesses as any);
-    const cross = crossContract({ [PASSPORT]: { state: await passportState(), module: Passport }, [REGISTRY]: { state: await registryState(true), module: Registry } });
-    // the constructor check passes: different domains, so the two commitments differ
-    const { currentContractState } = await contract.initialState(createConstructorContext(base(), CPK), pureCircuits.owner_commitment(OWNER_SECRET), THRESHOLD,
-      contractRef(PASSPORT), contractRef(REGISTRY), SELF_COMPANY, pureCircuits.approver_commitment(OWNER_SECRET));
-    const mk = (state: any, p: PS = base({ approver: OWNER_SECRET })) => createCircuitContext({ circuitId: 't', contractAddress: GATE, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: p, time: T0, parentBlockHash: SIM_BLOCK_HASH, crossContract: cross } as any);
-    const reg = await contract.circuits.registerSanctionsProvider(mk(currentContractState), PROVIDER, PROVIDER_KEY.pk);
-    const a = await contract.circuits.attestVasp(mk(st(reg)), BENEF_VASP);
-    const r = await contract.circuits.evaluateTransfer(mk(st(a)), TID, POLICY);
-    const G = b32('grant-1');
-    const g = await contract.circuits.grantDisclosure(mk(st(r)), G, TID, b32('supervisor:BCB'), 1n, BigInt(T0 + 3600), PURPOSE);
-    await assert.rejects(() => contract.circuits.approveDisclosure(mk(st(g)), G), /The owner key cannot approve a disclosure/);
+    const ok = pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, 'TravelRuleGate'));
+    await assert.rejects(async () => contract.initialState(createConstructorContext(base(), CPK), ok, THRESHOLD,
+      contractRef(PASSPORT), contractRef(REGISTRY), SELF_COMPANY, pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, 'TravelRuleGate'))), /Approver must differ from owner/);
   });
 
   // ── signed sanctions lists (v10-signed-sanctions) ──

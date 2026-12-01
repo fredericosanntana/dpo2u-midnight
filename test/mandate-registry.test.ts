@@ -11,12 +11,13 @@ import { Contract, ledger, pureCircuits as pure } from '../build/MandateRegistry
 import * as Orders from '../build/LegalOrderRegistry/contract/index.js';
 import { b32 } from './helpers.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from '../scripts/lib/sim-cross-contract.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 type PS = { owner?: Uint8Array; approver?: Uint8Array; holder?: Uint8Array };
 const need = (v: Uint8Array | undefined) => { if (!v) throw new Error('secret not held'); return v; };
 const witnesses: any = {
-  owner_secret: (c: any) => [c.privateState, need(c.privateState.owner)],
-  approver_secret: (c: any) => [c.privateState, need(c.privateState.approver)],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar(need(c.privateState.owner), 'MandateRegistry')],
+  approver_scalar: (c: any) => [c.privateState, ownerScalar(need(c.privateState.approver), 'MandateRegistry')],
   holder_secret: (c: any) => [c.privateState, need(c.privateState.holder)],
 };
 const CPK = '0'.repeat(64), ADDR = simAddress(0x3a1d), ORDERS_ADDR = simAddress(0x0bdf), T0 = 1_800_000_000;
@@ -27,8 +28,8 @@ const owner: PS = { owner: OWNER }, approver: PS = { approver: APPROVER }, holde
 async function setup() {
   // order registry with its own keys
   const oo = b32('order-owner'), oa = b32('order-approver');
-  const O = new Orders.Contract<any>({ owner_secret: (c: any) => [c.privateState, oo], approver_secret: (c: any) => [c.privateState, oa] } as any);
-  const oinit = (await O.initialState(createConstructorContext({}, CPK), Orders.pureCircuits.owner_commitment(oo), Orders.pureCircuits.approver_commitment(oa))).currentContractState;
+  const O = new Orders.Contract<any>({ owner_scalar: (c: any) => [c.privateState, ownerScalar(oo, 'LegalOrderRegistry')], approver_scalar: (c: any) => [c.privateState, ownerScalar(oa, 'LegalOrderRegistry')] } as any);
+  const oinit = (await O.initialState(createConstructorContext({}, CPK), Orders.pureCircuits.owner_key_of(ownerScalar(oo, 'LegalOrderRegistry')), Orders.pureCircuits.owner_key_of(ownerScalar(oa, 'LegalOrderRegistry')))).currentContractState;
   let ostate: any = oinit.data;
   const ostep = async (circuit: string, args: unknown[]) => {
     const r = await (O.circuits as any)[circuit](createCircuitContext({ circuitId: circuit, contractAddress: ORDERS_ADDR, coinPublicKeyOrZswapState: CPK, contractState: ostate, privateState: {}, time: T0, parentBlockHash: SIM_BLOCK_HASH } as any), ...args);
@@ -36,7 +37,7 @@ async function setup() {
   };
   let cross = crossContract({ [ORDERS_ADDR]: { state: asDeployed(oinit, ostate, 'LegalOrderRegistry'), module: Orders } });
   const C = new Contract<PS>(witnesses);
-  const { currentContractState } = await C.initialState(createConstructorContext({}, CPK), pure.owner_commitment(OWNER), pure.approver_commitment(APPROVER), contractRef(ORDERS_ADDR));
+  const { currentContractState } = await C.initialState(createConstructorContext({}, CPK), pure.owner_key_of(ownerScalar(OWNER, 'MandateRegistry')), pure.owner_key_of(ownerScalar(APPROVER, 'MandateRegistry')), contractRef(ORDERS_ADDR));
   const sys = {
     state: currentContractState.data as any,
     async call(circuit: string, ps: PS, args: unknown[], time = T0): Promise<any> {

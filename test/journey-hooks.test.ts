@@ -19,6 +19,7 @@ import { institutionGateInputs, recordInstitutionGate, institutionGate, companyI
 import { readGateDeployment } from '../scripts/lib/travel-rule-v10.js';
 import { buildEvidencePack } from '../src/evidence/gateway.js';
 import { DisclosureGovernance } from '../src/disclosure/governance.js';
+import { formatKey } from '../scripts/owner.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hx = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -105,7 +106,7 @@ describe('E3: passport from the gateway queue', () => {
     fs.writeFileSync(path.join(d, 'q.json'), JSON.stringify(payloadFor()));
     fs.writeFileSync(path.join(d, 'pre.json'), JSON.stringify(PRE), { mode: 0o600 });
     const a = (n: number) => n.toString(16).padStart(64, '0');
-    fs.writeFileSync(path.join(d, 'dep.json'), JSON.stringify({ contracts: { TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } }));
+    fs.writeFileSync(path.join(d, 'dep.json'), JSON.stringify({ contracts: { TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', accessControl: 'owner-v3', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } }));
     const out = execFileSync(process.execPath, ['--import', 'tsx', path.join(ROOT, 'scripts', 'travel-rule-v10.ts'), 'issue-passport', '--from-queue', path.join(d, 'q.json'), '--passport-witness', path.join(d, 'pre.json'), '--deployment', path.join(d, 'dep.json'), '--plan'], { cwd: ROOT, env: { ...process.env, MIDNIGHT_NETWORK: 'preview' } }).toString();
     const plan = JSON.parse(out).plan;
     assert.equal(plan.circuit, 'issuePassport');
@@ -228,20 +229,21 @@ describe('E6 daemon: Travel Rule items from the gateway', () => {
 });
 
 describe('E6: one TravelRuleGate per institution', () => {
-  it('inputs: the institution approver commitment is required; ids are checked', () => {
-    const c = 'cd'.repeat(32);
-    const i = institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'company:alpha', approverCommit: c, thresholdCents: '50000' }, {});
-    assert.equal(Buffer.from(i.approverCommit).toString('hex'), c);
+  it('inputs: the institution approver key is required; ids are checked', () => {
+    const c = 'cd'.repeat(32) + ':' + 'ef'.repeat(32);
+    const i = institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'company:alpha', approverKey: c, thresholdCents: '50000' }, {});
+    assert.equal(formatKey(i.approverKey), c);
     assert.equal(i.thresholdCents, 50_000n);
-    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x' }, {}), /approver commitment is required/);
-    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', approverCommit: c }, {}), /self-company-id/);
-    assert.throws(() => institutionGateInputs({ institution: 'Banco X', selfCompanyId: 'x', approverCommit: c }, {}), /institution id/);
-    assert.equal(institutionGateInputs({ institution: 'vasp-beta', selfCompanyId: 'x' }, { DPO2U_APPROVER_COMMIT: c }).thresholdCents, 100_000n);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x' }, {}), /approver key is required/);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x', approverKey: 'cd'.repeat(32) }, {}), /approver key is required/);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', approverKey: c }, {}), /self-company-id/);
+    assert.throws(() => institutionGateInputs({ institution: 'Banco X', selfCompanyId: 'x', approverKey: c }, {}), /institution id/);
+    assert.equal(institutionGateInputs({ institution: 'vasp-beta', selfCompanyId: 'x' }, { DPO2U_APPROVER_KEYS: JSON.stringify({ TravelRuleGate: c }) }).thresholdCents, 100_000n);
   });
 
   it('self_company_id: the gate constructor bytes equal the company_id bytes the E4 self-attestation writes', () => {
     const cid = hx('dpo2u.company:licenciada-staging-fictitious');
-    const gateSelf = companyIdBytes(institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: cid, approverCommit: 'cd'.repeat(32) }, {}).selfCompanyId);
+    const gateSelf = companyIdBytes(institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: cid, approverKey: 'cd'.repeat(32) + ':' + 'ef'.repeat(32) }, {}).selfCompanyId);
     const e4 = parseCompanyAttestation({ company_id: cid, evidence_hash: hx('r'), verdict: 'PASS', score: 100, threshold: 100, passport_ref: 'p', regimes: ['LGPD'], engine: 'e' }).companyId;
     assert.deepEqual(gateSelf, e4);
     assert.equal(Buffer.from(gateSelf).toString('hex'), cid);
@@ -253,8 +255,8 @@ describe('E6: one TravelRuleGate per institution', () => {
   it('recorded under institutions.<id>; travel-rule-v10 --institution reads that gate with the shared callees', () => {
     const a = (n: number) => n.toString(16).padStart(64, '0');
     const dep: any = { network: 'preview', contracts: { PsavPassport: { contractAddress: a(2) }, ComplianceRegistry: { contractAddress: a(3) },
-      TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } };
-    recordInstitutionGate(dep, 'vasp-alpha', { contractAddress: a(9), codeVersion: 'v13', accessControl: 'owner-v2', links: { PsavPassport: a(2), ComplianceRegistry: a(3) }, institution: 'vasp-alpha' });
+      TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', accessControl: 'owner-v3', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } };
+    recordInstitutionGate(dep, 'vasp-alpha', { contractAddress: a(9), codeVersion: 'v13', accessControl: 'owner-v3', links: { PsavPassport: a(2), ComplianceRegistry: a(3) }, institution: 'vasp-alpha' });
     assert.equal(institutionGate(dep, 'vasp-alpha').contractAddress, a(9));
     const f = path.join(tmp(), 'dep.json'); fs.writeFileSync(f, JSON.stringify(dep));
     const g = readGateDeployment(ROOT, 'preview', f, 'vasp-alpha');
