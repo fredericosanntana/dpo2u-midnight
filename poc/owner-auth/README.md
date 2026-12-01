@@ -80,7 +80,7 @@ node --import tsx --test poc/owner-auth/owner-auth.test.ts                # beha
 
 ## Results
 
-Measured on srv538623 on 2026-12-01 with compactc 0.36.0, at commit 1e2dd54. k was read with
+Measured on srv538623 on 2026-12-01 with compactc 0.36.0, at commits 1e2dd54 (A, B) and fa838a2 (C). The simulator tests pass 6/6. k was read with
 `midnight-export inspect` from the verifier keys.
 
 | variant | circuit | k | prover KB | ZKIR ops | persistent_hash | transient_hash | gates |
@@ -90,11 +90,32 @@ Measured on srv538623 on 2026-12-01 with compactc 0.36.0, at commit 1e2dd54. k w
 | B | registerAgent | **9** | **435** | 25 | 0 | 1 | 11 |
 | B | deactivateAgent | **9** | **435** | 25 | 0 | 1 | 11 |
 | B | resyncOwnerCheck (recovery only) | 13 | 11,012 | 18 | 1 | 0 | 28 |
-| C | (pending: the first run failed because `ecMulGenerator` takes a `JubjubScalar`, now fixed) | | | | | | |
+| C | registerAgent | **10** | **1,027** | | 0 | 0 (1 ec) | 18 |
+| C | deactivateAgent | **9** | **515** | | 0 | 0 (1 ec) | 18 |
 
 With variant B, the owner-only circuits drop from k = 13 to k = 9. Their prover key shrinks from about
 11 MB to 435 KB, which is 96% smaller. Only the recovery circuit keeps the SHA-256 cost. Proof time
 has not been measured yet.
+
+Variant C lands at k = 9 or 10, with a prover key of 0.5 to 1 MB. That is about 10 to 20 times
+smaller than A, and about twice the size of B.
+
+## Recommendation
+
+Use **C (public key)** for the owner check.
+
+- It drops the same circuits to k ≤ 10.
+- It relies on nothing the docs call unstable.
+- It needs one ledger field and no recovery circuit.
+- Storing a key, not a hash, leaves room for signatures later.
+
+B is the lightest option, but it buys that with a second commitment, a recovery circuit, and the
+risk of every owner-only circuit failing closed after a compiler upgrade until the owner re-syncs.
+For an operator whose job is to prove that it stays available, that risk weighs more than a few
+hundred KB of prover key.
+
+Proof time is still unmeasured. It needs a harness that builds a `ProofPreimage` and sends it to a
+local proof server.
 
 ## Decision this study feeds
 
