@@ -20,6 +20,7 @@ import {
   parseTransferWitness, resolveApproverSecret, checkApproverAgainstLedger, grantStatus, gateLedgerOf, parseProviderKey,
 } from '../scripts/lib/travel-rule-v10.js';
 import { newAckKey, signAck, ackWitness } from '../scripts/lib/transfer-ack.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 
 
@@ -62,8 +63,8 @@ async function chain() {
   // v13: the issuer records the VASP's acknowledgement key (CLI passport-ack-key)
   const pState = await run(p, 'setAckKey', pIssued, pps, idArg(PASSPORT_VASP), Gate.pureCircuits.ack_key_commitment(ACK.pk));
   const rs = b32('reg');
-  const r = new Registry.Contract({ owner_secret: (x: any) => [x.privateState, rs], score_salt: (x: any) => [x.privateState, b32('salt')] } as any);
-  const rInit = (await r.initialState(createConstructorContext({}, CPK), Registry.pureCircuits.owner_commitment(rs))).currentContractState;
+  const r = new Registry.Contract({ owner_scalar: (x: any) => [x.privateState, ownerScalar(rs, 'ComplianceRegistry')], score_salt: (x: any) => [x.privateState, b32('salt')] } as any);
+  const rInit = (await r.initialState(createConstructorContext({}, CPK), Registry.pureCircuits.owner_key_of(ownerScalar(rs, 'ComplianceRegistry')))).currentContractState;
   const rState = await run(r, 'attestCompliance', rInit.data, {}, SELF, b32('did'), b32('cid'), 70n, b32('ctx'), 80n, b32('ev'));
   const states: Record<string, any> = { [PASSPORT]: asDeployed(pInit, pState, 'PsavPassport'), [REGISTRY]: asDeployed(rInit, rState, 'ComplianceRegistry') };
   const gate = new Gate.Contract({

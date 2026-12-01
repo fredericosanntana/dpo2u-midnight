@@ -18,6 +18,7 @@ import * as Passport from '../build/PsavPassport/contract/index.js';
 import * as Registry from '../build/ComplianceRegistry/contract/index.js';
 import { publicStateHex, simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './helpers.js';
 import { newProviderKey, signSanctionsList, sanctionsListRoot, toPayload, fromPayload, SanctionsTree, leafHash, nodeHash, screeningKey, newPepper, pepperCommitment, screeningDigest, keyedEntries, type SanctionsListWitness, type SanctionsPath } from '../scripts/lib/sanctions-list.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 const { Contract, ledger, pureCircuits } = Gate;
 
@@ -127,8 +128,8 @@ async function passportState() {
 async function registryState(attested: boolean) {
   const sec = b32('registry-owner-test-only');
   const ps = { secret: sec, salt: b32('score-salt') };
-  const c = new Registry.Contract({ owner_secret: (x: any) => [x.privateState, x.privateState.secret], score_salt: (x: any) => [x.privateState, x.privateState.salt] } as any);
-  const { currentContractState: init } = await c.initialState(createConstructorContext(ps, CPK), Registry.pureCircuits.owner_commitment(sec));
+  const c = new Registry.Contract({ owner_scalar: (x: any) => [x.privateState, ownerScalar(x.privateState.secret, 'ComplianceRegistry')], score_salt: (x: any) => [x.privateState, x.privateState.salt] } as any);
+  const { currentContractState: init } = await c.initialState(createConstructorContext(ps, CPK), Registry.pureCircuits.owner_key_of(ownerScalar(sec, 'ComplianceRegistry')));
   let s: any = init.data;
   if (attested) s = await run(c, 'attestCompliance', s, ps, T0, SELF_COMPANY, b32('did:agent'), b32('cid'), 70n, b32('ctx-1'), 85n, b32('evidence'));
   return asDeployed(init, s, 'ComplianceRegistry');

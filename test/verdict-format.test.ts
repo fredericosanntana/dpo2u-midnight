@@ -23,6 +23,7 @@ import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } fr
 import { signSanctionsList, providerPublicKey, SanctionsTree, keyedEntries, pepperCommitment } from '../scripts/lib/sanctions-list.js';
 import { newAckKey, signAck, ackWitness } from '../scripts/lib/transfer-ack.js';
 import { verdictFromLedger, verdictDigest, canonicalJson, checkVerdict, VERDICT_FORMAT } from '../scripts/lib/verdict.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 const ACK = newAckKey(); // fictitious beneficiary VASP acknowledgement key (v13)
 const VECTORS = path.join(path.dirname(fileURLToPath(import.meta.url)), 'vectors', 'verdict-v1.json');
@@ -60,8 +61,8 @@ async function simulate() {
   const p = new Passport.Contract(pw);
   const pInit = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_commitment(b32('issuer')))).currentContractState;
   const rs = b32('reg');
-  const r = new Registry.Contract({ owner_secret: (x: any) => [x.privateState, rs], score_salt: (x: any) => [x.privateState, b32('salt')] } as any);
-  const rInit = (await r.initialState(createConstructorContext({}, CPK), Registry.pureCircuits.owner_commitment(rs))).currentContractState;
+  const r = new Registry.Contract({ owner_scalar: (x: any) => [x.privateState, ownerScalar(rs, 'ComplianceRegistry')], score_salt: (x: any) => [x.privateState, b32('salt')] } as any);
+  const rInit = (await r.initialState(createConstructorContext({}, CPK), Registry.pureCircuits.owner_key_of(ownerScalar(rs, 'ComplianceRegistry')))).currentContractState;
   const rState = (await r.circuits.attestCompliance(createCircuitContext({ circuitId: 'a', contractAddress: REGISTRY, coinPublicKeyOrZswapState: CPK, contractState: rInit.data, privateState: {}, time: T0 } as any), SELF, b32('did'), b32('cid'), 70n, b32('ctx'), 80n, b32('ev'))).context.callContext.currentQueryContext.state;
   const cross = crossContract({ [PASSPORT]: { state: asDeployed(pInit, pInit.data, 'PsavPassport'), module: Passport }, [REGISTRY]: { state: asDeployed(rInit, rState, 'ComplianceRegistry'), module: Registry } });
   const g = new Gate.Contract({

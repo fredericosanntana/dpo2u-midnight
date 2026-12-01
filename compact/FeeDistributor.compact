@@ -2,23 +2,24 @@ pragma language_version >= 0.21.0;
 import CompactStandardLibrary;
 
 // ── Access control (mainnet) ──
-// Every circuit that writes state is owner-only. The deployer keeps owner_secret private
-// (witness, never on chain) and passes owner_commit = owner_commitment(owner_secret) to the
-// constructor. Same pattern as TravelRuleGate / PsavPassport.
-witness owner_secret(): Bytes<32>;
-export ledger owner_commit: Bytes<32>;
+// Every circuit that writes state is owner-only. The ledger keeps the owner's public key on the
+// embedded curve (Jubjub); each owner-only circuit proves knowledge of its scalar, which stays a
+// private witness. The scalar is derived off chain per contract from the owner secret
+// (scripts/owner.ts ownerScalar), so one secret gives a different key in each contract.
+// No SHA-256 in the check, so small circuits fit in k <= 10 instead of k = 13.
+witness owner_scalar(): JubjubScalar;
+export ledger owner_key: JubjubPoint;
 
-constructor(owner_commit_: Bytes<32>) {
-  owner_commit = disclose(owner_commit_);
+constructor(owner_key_: JubjubPoint) {
+  owner_key = disclose(owner_key_);
 }
 
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  // Domain-tagged per contract: the same secret gives a different owner_commit in each contract.
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "FeeDistributor"), secret]);
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the contract owner can do this");
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the contract owner can do this");
 }
 
 export ledger expert_fee_pool: Counter;
