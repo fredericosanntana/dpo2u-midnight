@@ -12,6 +12,17 @@ import { randomBytes } from 'node:crypto';
 import { CompactTypeBytes, CompactTypeVector, persistentHash, type WitnessContext } from '@midnight-ntwrk/compact-runtime';
 import type { Ledger, Witnesses } from '../../build/IdentityCredentialRegistry/contract/index.js';
 import { SanctionsTree, type SanctionsPath } from './sanctions-list.js';
+import { ownerScalar } from '../owner.js';
+
+const CONTRACT = 'IdentityCredentialRegistry';
+
+/**
+ * An accredited issuer's scalar: the owner derivation under its own label, so the same secret never
+ * gives the issuer and the owner the same key. The issuer computes it on its own machine; only
+ * issuerKey(...) (a public point) goes to the owner for accreditIssuer.
+ */
+export const issuerScalar = (secret: Uint8Array): bigint => ownerScalar(secret, `${CONTRACT}/issuer`);
+export const issuerKey = (pure: { owner_key_of(s: bigint): { x: bigint; y: bigint } }, secret: Uint8Array) => pure.owner_key_of(issuerScalar(secret));
 
 export type Claims = { kyc_level: bigint; adult: bigint; investor_class: bigint; residence: bigint };
 export type Credential = { claims: Claims; claims_salt: Uint8Array; issuer_id: Uint8Array; expires_at: bigint };
@@ -84,8 +95,8 @@ const need = <T>(v: T | undefined, what: string): T => { if (v === undefined) th
 
 export function credentialWitnesses(): Witnesses<CredPS> {
   return {
-    owner_secret: (c: Ctx) => [c.privateState, need(c.privateState.ownerSecret, 'owner secret')],
-    issuer_secret: (c: Ctx) => [c.privateState, need(c.privateState.issuerSecret, 'issuer secret')],
+    owner_scalar: (c: Ctx) => [c.privateState, ownerScalar(need(c.privateState.ownerSecret, 'owner secret'), CONTRACT)],
+    issuer_scalar: (c: Ctx) => [c.privateState, issuerScalar(need(c.privateState.issuerSecret, 'issuer secret'))],
     holder_secret: (c: Ctx) => [c.privateState, need(c.privateState.holderSecret, 'holder secret')],
     credential: (c: Ctx) => [c.privateState, need(c.privateState.credential, 'credential')],
     // From the PUBLIC tree; the contract binds the path to the bound leaf.

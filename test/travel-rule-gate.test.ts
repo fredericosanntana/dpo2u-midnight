@@ -110,10 +110,11 @@ async function passportState() {
     secret: issuer, origins: [1n, 1n, 2n, 3n, ...Array(12).fill(0n)], verdicts: [1n, 1n, 1n, 1n, ...Array(12).fill(0n)],
     partnerId: b32('FICTITIOUS-VASP'), salt: b32('partner-salt'), reviewerSig: b32('reviewer-sig'), evidence: b32('evidence'), sponsorSecret: b32('x'),
   };
-  const fields: Record<string, string> = { owner_secret: 'secret', rule_origins: 'origins', rule_verdicts: 'verdicts', partner_id: 'partnerId', commit_salt: 'salt', reviewer_sig_hash: 'reviewerSig', evidence_hash: 'evidence', sponsor_secret: 'sponsorSecret' };
-  const w = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, (c: any) => [c.privateState, c.privateState[f]]]));
+  const fields: Record<string, string> = { rule_origins: 'origins', rule_verdicts: 'verdicts', partner_id: 'partnerId', commit_salt: 'salt', reviewer_sig_hash: 'reviewerSig', evidence_hash: 'evidence', sponsor_secret: 'sponsorSecret' };
+  const w: any = Object.fromEntries(Object.entries(fields).map(([k, f]) => [k, (c: any) => [c.privateState, c.privateState[f]]]));
+  w.owner_scalar = (c: any) => [c.privateState, ownerScalar(c.privateState.secret, 'PsavPassport')];
   const c = new Passport.Contract(w as any);
-  const { currentContractState: init } = await c.initialState(createConstructorContext(ps, CPK), Passport.pureCircuits.owner_commitment(issuer));
+  const { currentContractState: init } = await c.initialState(createConstructorContext(ps, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(issuer, 'PsavPassport')));
   const issued = T0 - 3600;
   let s: any = init.data;
   s = await run(c, 'issuePassport', s, ps, T0, PASSPORT_VASP, b32('pack'), b32('1.0.0'), 1n, BigInt(issued), BigInt(issued + 31_536_000));

@@ -47,9 +47,10 @@ const step = async (c: any, circuit: string, state: any, ps: any, ...args: unkno
 // Linked contracts in the simulator: a PsavPassport with one valid passport, a registry where this VASP is attested.
 const issuer = b32('demo-issuer-secret');
 const pps = { secret: issuer, origins: [1n, 1n, ...Array(14).fill(0n)], verdicts: [1n, 1n, ...Array(14).fill(0n)], partnerId: b32('FICTITIOUS'), salt: b32('s'), reviewerSig: b32('r'), evidence: b32('e'), sponsorSecret: b32('x') };
-const pw = Object.fromEntries(Object.entries({ owner_secret: 'secret', rule_origins: 'origins', rule_verdicts: 'verdicts', partner_id: 'partnerId', commit_salt: 'salt', reviewer_sig_hash: 'reviewerSig', evidence_hash: 'evidence', sponsor_secret: 'sponsorSecret' }).map(([k, f]) => [k, (c: any) => [c.privateState, (c.privateState as any)[f]]]));
+const pw = Object.fromEntries(Object.entries({ rule_origins: 'origins', rule_verdicts: 'verdicts', partner_id: 'partnerId', commit_salt: 'salt', reviewer_sig_hash: 'reviewerSig', evidence_hash: 'evidence', sponsor_secret: 'sponsorSecret' }).map(([k, f]) => [k, (c: any) => [c.privateState, (c.privateState as any)[f]]]));
+(pw as any).owner_scalar = (c: any) => [c.privateState, ownerScalar(c.privateState.secret, 'PsavPassport')];
 const passport = new Passport.Contract(pw as any);
-const pInit = (await passport.initialState(createConstructorContext(pps, CPK), Passport.pureCircuits.owner_commitment(issuer))).currentContractState;
+const pInit = (await passport.initialState(createConstructorContext(pps, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(issuer, 'PsavPassport')))).currentContractState;
 const pState = await step(passport, 'issuePassport', pInit.data, pps, b32(PASSPORT_VASP), b32('pack'), b32('1.0.0'), 0n, BigInt(NOW - 3600), BigInt(NOW - 3600 + 31_536_000));
 const regSecret = b32('demo-registry-owner');
 const rps = { s: regSecret, salt: b32('demo-score-salt') };

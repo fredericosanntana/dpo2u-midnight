@@ -19,7 +19,7 @@ import { institutionGateInputs, recordInstitutionGate, institutionGate, companyI
 import { readGateDeployment } from '../scripts/lib/travel-rule-v10.js';
 import { buildEvidencePack } from '../src/evidence/gateway.js';
 import { DisclosureGovernance } from '../src/disclosure/governance.js';
-import { formatKey } from '../scripts/owner.js';
+import { formatKey, ownerScalar } from '../scripts/owner.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hx = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -37,10 +37,10 @@ function payloadFor(pre: any = PRE, over: any = {}) {
 }
 async function issueInSimulator(args: readonly unknown[], witnesses: Record<string, unknown>) {
   const sec = pad('issuer');
-  const w: any = { owner_secret: (x: any) => [x.privateState, sec], sponsor_secret: () => { throw new Error('unused'); },
+  const w: any = { owner_scalar: (x: any) => [x.privateState, ownerScalar(sec, 'PsavPassport')], sponsor_secret: () => { throw new Error('unused'); },
     ...Object.fromEntries(Object.entries(witnesses).map(([k, v]) => [k, (x: any) => [x.privateState, v]])) };
   const c = new Passport.Contract(w);
-  const init = (await c.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_commitment(sec))).currentContractState;
+  const init = (await c.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(sec, 'PsavPassport')))).currentContractState;
   const r = await c.circuits.issuePassport(createCircuitContext({ circuitId: 'i', contractAddress: '00'.repeat(31) + '01', coinPublicKeyOrZswapState: CPK, contractState: init, privateState: {}, time: T0 } as any), ...(args as any[]));
   return { result: Number(r.result), L: Passport.ledger(r.context.callContext.currentQueryContext.state) };
 }
@@ -254,7 +254,7 @@ describe('E6: one TravelRuleGate per institution', () => {
 
   it('recorded under institutions.<id>; travel-rule-v10 --institution reads that gate with the shared callees', () => {
     const a = (n: number) => n.toString(16).padStart(64, '0');
-    const dep: any = { network: 'preview', contracts: { PsavPassport: { contractAddress: a(2) }, ComplianceRegistry: { contractAddress: a(3) },
+    const dep: any = { network: 'preview', contracts: { PsavPassport: { contractAddress: a(2), accessControl: 'owner-v3' }, ComplianceRegistry: { contractAddress: a(3), accessControl: 'owner-v3' },
       TravelRuleGate: { contractAddress: a(1), codeVersion: 'v13', accessControl: 'owner-v3', links: { PsavPassport: a(2), ComplianceRegistry: a(3) } } } };
     recordInstitutionGate(dep, 'vasp-alpha', { contractAddress: a(9), codeVersion: 'v13', accessControl: 'owner-v3', links: { PsavPassport: a(2), ComplianceRegistry: a(3) }, institution: 'vasp-alpha' });
     assert.equal(institutionGate(dep, 'vasp-alpha').contractAddress, a(9));

@@ -1,7 +1,8 @@
 /**
  * Shared simulator setup for the access-controlled contracts.
  *
- * Every contract takes owner_commit in its constructor and reads owner_secret from a witness.
+ * Every contract takes owner_key in its constructor and reads owner_scalar from a witness (owner-v3,
+ * scalar = ownerScalar(ownerSecret, TEST_CONTRACT)).
  * The private state is { ownerSecret }, so a test can switch caller with asStranger(ctx).
  * Runtime-specific calls (compact-runtime 0.21 / compactc 0.36) live only in this file.
  */
@@ -27,7 +28,6 @@ export const SCORE_SALT = b32('score-salt-test-only');
 
 // Superset of witnesses: contracts ignore the ones they do not declare (score_salt is ComplianceRegistry's).
 const witnesses = {
-  owner_secret: (c: any) => [c.privateState, (c.privateState as OwnerPS).ownerSecret] as [OwnerPS, Uint8Array],
   owner_scalar: (c: any) => [c.privateState, ownerScalar((c.privateState as OwnerPS).ownerSecret, TEST_CONTRACT)] as [OwnerPS, bigint],
   score_salt: (c: any) => [c.privateState, (c.privateState as OwnerPS).scoreSalt ?? SCORE_SALT] as [OwnerPS, Uint8Array],
 };
@@ -39,7 +39,7 @@ export async function setupOwned<C = any>(ContractClass: any, pureCircuits: any,
   const contract = new ContractClass(witnesses);
   const ps: OwnerPS = { ownerSecret: OWNER_SECRET };
   // owner-v3 contracts take the owner's Jubjub key, owner-v2 contracts the SHA-256 commitment.
-  const commit = pureCircuits.owner_key_of ? pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, TEST_CONTRACT)) : pureCircuits.owner_commitment(OWNER_SECRET);
+  const commit = pureCircuits.owner_key_of(ownerScalar(OWNER_SECRET, TEST_CONTRACT));
   const { currentContractState } = await contract.initialState(createConstructorContext(ps, COIN_PK), commit, ...extraArgs);
   const ctx = createCircuitContext({
     circuitId: 'test',

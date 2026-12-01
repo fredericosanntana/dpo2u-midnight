@@ -30,20 +30,17 @@ describe('owner value: one per contract', () => {
     assert.equal(new Set(values.values()).size, NAMES.length, 'two contracts share an owner value');
   });
 
-  it('two owner-v2 contracts with the same secret differ, and neither is the bare hash of the secret', async () => {
-    const secret = b32('the-same-secret-everywhere');
-    const a = await import('../build/IdentityCredentialRegistry/contract/index.js');
-    const b = await import('../build/PsavPassport/contract/index.js');
-    assert.notEqual(hex(a.pureCircuits.owner_commitment(secret)), hex(b.pureCircuits.owner_commitment(secret)));
-    const p = await import('../build/PsavPassport/contract/index.js');
-    // sponsor_commitment (bare-hash era) must not collide with the owner commit of the same secret
-    assert.notEqual(hex(p.pureCircuits.sponsor_commitment(secret)), hex(p.pureCircuits.owner_commitment(secret)));
+  it('every contract in compact/ (and the example issuer) is owner-v3: no SHA-256 owner check is left', () => {
+    const names = fs.readdirSync(path.join(ROOT, 'compact')).filter((f) => f.endsWith('.compact')).map((f) => f.replace(/\.compact$/, ''));
+    const withOwner = names.filter((n) => /^\s*witness\s+owner_(secret|scalar)\s*\(/m.test(fs.readFileSync(path.join(ROOT, 'compact', `${n}.compact`), 'utf8')));
+    assert.ok(withOwner.length >= 17);
+    for (const n of [...withOwner, 'ShieldedDepositIssuer']) assert.equal(ownerScheme(n), 'owner-v3', n);
   });
 
   it('owner-v3 contracts keep a Jubjub key from a per-contract scalar; the scheme is read from compact/', async () => {
     assert.equal(ownerScheme('AgentRegistry'), 'owner-v3');
     assert.equal(ownerScheme('TravelRuleGate'), 'owner-v3');
-    assert.equal(ownerScheme('PsavPassport'), 'owner-v2');
+    assert.equal(ownerScheme('PsavPassport'), 'owner-v3');
     const secret = b32('the-same-secret-everywhere');
     assert.notEqual(ownerScalar(secret, 'AgentRegistry'), ownerScalar(secret, 'ConsentRegistry'));
     assert.throws(() => ownerScalar(secret, ''), /contract name/);

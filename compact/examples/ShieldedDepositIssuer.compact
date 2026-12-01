@@ -20,7 +20,7 @@ import CompactStandardLibrary;
 //          The credential, its leaf and its position are never published; the observer sees only the
 //          nullifier. An attested leaf cannot be withdrawn before enrollment (checking a revocation
 //          list would publish the leaf); after enrollment the issuer's lever is freeze.
-//   (b) FREEZE. The issuer (owner_secret / owner_commit) freezes and unfreezes an account. The reason
+//   (b) FREEZE. The issuer (owner_scalar / owner_key) freezes and unfreezes an account. The reason
 //       is recorded only as a hash (freeze_reason / unfreeze_reason); the case file stays off chain.
 //       A frozen account can neither receive issuance nor redeem.
 //   (c) AUDITOR KEY. The issuer registers an auditor (key commitment, scope, expiry). The auditor
@@ -81,7 +81,7 @@ struct Credential {
 }
 
 // Witnesses (TypeScript side: scripts/lib/issuer-example.ts). Each party supplies only its own.
-witness owner_secret(): Bytes<32>;                 // issuer key; opens owner_commit
+witness owner_scalar(): JubjubScalar;
 witness holder_secret(): Bytes<32>;                // holder key; opens account_holder[account]
 witness auditor_secret(): Bytes<32>;               // auditor key; opens auditor_key[auditor]
 witness credential(): Credential;                  // holder's credential opening (credential route)
@@ -97,7 +97,7 @@ contract PsavPassport {
 // Configuration, fixed at deploy (sealed). The issuer key is not rotatable in this example: losing it
 // stops issuance, freeze and audit answers (holders can still redeem), which a production issuer would
 // cover with a rotation circuit behind a second key.
-export sealed ledger owner_commit: Bytes<32>;     // owner_commitment(issuer secret)
+export sealed ledger owner_key: JubjubPoint;
 export sealed ledger asset_id: Bytes<32>;         // label of the deposit / stablecoin this register tracks
 export sealed ledger passport: PsavPassport;      // the PsavPassport contract checked on chain
 
@@ -133,17 +133,19 @@ export ledger total_issue_ops: Counter;
 export ledger total_redeem_ops: Counter;
 export ledger total_freezes: Counter;
 
-// owner_commit_ = owner_commitment(issuer secret), computed off chain; never pass the secret itself.
-constructor(owner_commit_: Bytes<32>, asset_id_: Bytes<32>, passport_: PsavPassport) {
-  owner_commit = disclose(owner_commit_);
+// owner_key_ = owner_key_of(ownerScalar(issuer secret, "ShieldedDepositIssuer")), computed off chain; never pass the secret or scalar.
+constructor(owner_key_: JubjubPoint, asset_id_: Bytes<32>, passport_: PsavPassport) {
+  owner_key = disclose(owner_key_);
   asset_id = disclose(asset_id_);
   passport = disclose(passport_);
 }
 
 // ---- key commitments (domain-separated: one secret never opens two roles) ----
 
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/issuer/owner/v1"), secret]);
+// Owner key: ecMulGenerator(scalar) on Jubjub, no hash in the check (k stays low). The scalar is derived
+// off chain per contract (scripts/owner.ts ownerScalar), so one secret gives a different key in each contract.
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 // Bound to the account: one holder secret used for two accounts gives two unrelated public values.
@@ -191,7 +193,7 @@ export pure circuit zero_balance_commitment(account_id: Bytes<32>): Bytes<32> {
 // ---- guards ----
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the issuer can do this");
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the issuer can do this");
 }
 
 circuit assert_holder(id: Bytes<32>): [] {

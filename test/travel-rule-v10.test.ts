@@ -42,7 +42,7 @@ const LIST = signSanctionsList(Gate as any, PROVIDER.sk, { provider_id: PROVIDER
 function depFile(entry: Record<string, unknown>): string {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'trv10-'));
   const f = path.join(d, 'deployment-preview-v9.json');
-  fs.writeFileSync(f, JSON.stringify({ network: 'preview', contracts: { TravelRuleGate: entry, PsavPassport: { contractAddress: PASSPORT }, ComplianceRegistry: { contractAddress: REGISTRY } } }));
+  fs.writeFileSync(f, JSON.stringify({ network: 'preview', contracts: { TravelRuleGate: entry, PsavPassport: { contractAddress: PASSPORT, accessControl: 'owner-v3' }, ComplianceRegistry: { contractAddress: REGISTRY, accessControl: 'owner-v3' } } }));
   return f;
 }
 const V10 = { contractAddress: GATE, accessControl: 'owner-v3', codeVersion: 'v13', links: { PsavPassport: PASSPORT, ComplianceRegistry: REGISTRY } };
@@ -54,11 +54,11 @@ const run = async (c: any, circuit: string, state: any, ps: any, ...args: unknow
 async function chain() {
   const iss = b32('issuer');
   const pps = { secret: iss };
-  const pw: any = { owner_secret: (x: any) => [x.privateState, iss], rule_origins: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]], rule_verdicts: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
+  const pw: any = { owner_scalar: (x: any) => [x.privateState, ownerScalar(iss, 'PsavPassport')], rule_origins: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]], rule_verdicts: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
     partner_id: (x: any) => [x.privateState, b32('p')], commit_salt: (x: any) => [x.privateState, b32('s')], reviewer_sig_hash: (x: any) => [x.privateState, new Uint8Array(32)],
     evidence_hash: (x: any) => [x.privateState, b32('e')], sponsor_secret: (x: any) => [x.privateState, b32('x')] };
   const p = new Passport.Contract(pw);
-  const pInit = (await p.initialState(createConstructorContext(pps, CPK), Passport.pureCircuits.owner_commitment(iss))).currentContractState;
+  const pInit = (await p.initialState(createConstructorContext(pps, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(iss, 'PsavPassport')))).currentContractState;
   const pIssued = await run(p, 'issuePassport', pInit.data, pps, idArg(PASSPORT_VASP), b32('pack'), b32('1.0.0'), 0n, BigInt(T0 - 60), BigInt(T0 - 60 + 31_536_000));
   // v13: the issuer records the VASP's acknowledgement key (CLI passport-ack-key)
   const pState = await run(p, 'setAckKey', pIssued, pps, idArg(PASSPORT_VASP), Gate.pureCircuits.ack_key_commitment(ACK.pk));
@@ -101,6 +101,12 @@ describe('travel-rule-v10: deployment', () => {
     // a v13 gate deployed before owner-v3 (owner_commit/approver_commit) is refused too
     assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, accessControl: 'owner-v2' })), /uses owner-v2 access control, not owner-v3/);
     assert.throws(() => readGateDeployment(ROOT, 'preview', depFile({ ...V10, accessControl: undefined })), /unrecorded access control/);
+    // ... and so is an owner-v2 passport behind a current gate (the CLI writes to it with the owner key)
+    const f2 = depFile(V10); const j2 = JSON.parse(fs.readFileSync(f2, 'utf8')); j2.contracts.PsavPassport.accessControl = 'owner-v2'; fs.writeFileSync(f2, JSON.stringify(j2));
+    assert.throws(() => readGateDeployment(ROOT, 'preview', f2), /PsavPassport in .* uses owner-v2 access control/);
+    // ... and a gate that still links an earlier passport than the one the file records
+    const f3 = depFile(V10); const j3 = JSON.parse(fs.readFileSync(f3, 'utf8')); j3.contracts.PsavPassport.contractAddress = 'ab'.repeat(32); fs.writeFileSync(f3, JSON.stringify(j3));
+    assert.throws(() => readGateDeployment(ROOT, 'preview', f3), /links an earlier PsavPassport/);
     const f = depFile({ ...V10, links: { PsavPassport: PASSPORT } });
     const j = JSON.parse(fs.readFileSync(f, 'utf8')); delete j.contracts.ComplianceRegistry; fs.writeFileSync(f, JSON.stringify(j));
     assert.throws(() => readGateDeployment(ROOT, 'preview', f), /link to ComplianceRegistry missing/);
@@ -109,8 +115,10 @@ describe('travel-rule-v10: deployment', () => {
   it('the preview deployment file is either a current v13 gate or refused with the reason', () => {
     const f = path.join(ROOT, 'deployment-preview-v9.json');
     const g = JSON.parse(fs.readFileSync(f, 'utf8')).contracts?.TravelRuleGate;
-    if (g?.codeVersion === 'v13' && g?.accessControl === 'owner-v3') assert.equal(readGateDeployment(ROOT, 'preview').gate, g.contractAddress);
-    else assert.throws(() => readGateDeployment(ROOT, 'preview'), /not the v13 layout|access control, not owner-v3/);
+    let d: ReturnType<typeof readGateDeployment> | undefined; let err: Error | undefined;
+    try { d = readGateDeployment(ROOT, 'preview'); } catch (e: any) { err = e; }
+    if (d) assert.equal(d.gate, String(g.contractAddress).toLowerCase());
+    else assert.match(err!.message, /not the v13 layout|access control, not owner-v3|links an earlier|not in/);
   });
 });
 

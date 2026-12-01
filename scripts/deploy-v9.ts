@@ -151,10 +151,17 @@ async function main() {
     ? [ownerCommit(p.mod, secret, p.name), inst.thresholdCents, instLinked('PsavPassport'), instLinked('ComplianceRegistry'), companyIdBytes(inst.selfCompanyId), inst.approverKey]
     : [ownerCommit(p.mod, secret, p.name), ...CONTRACTS[p.name]({ net: net.name, secret, mod: p.mod, addressOf })];
   const existing = (name: string) => (values.institution ? institutionGate(out, values.institution) : out.contracts[name]);
+  // A gate is current only while it links the current passport and registry: redeploying a callee redeploys the gate.
+  const upToDate = (name: string) => {
+    const e = existing(name);
+    if (!isCurrent(name, e)) return false;
+    if (name !== 'TravelRuleGate') return true;
+    return ['PsavPassport', 'ComplianceRegistry'].every((n) => String(e.links?.[n] ?? '').toLowerCase() === String(addressOf(n) ?? '-').toLowerCase());
+  };
   console.log(`[deploy] ${net.name}: ${plan.map((p) => p.name).join(', ')}${values.institution ? ` for institution ${values.institution}` : ''}`);
   if (dryRun) {
     for (const p of plan) {
-      if (isCurrent(p.name, existing(p.name))) { console.log(`  ${p.name}: current at ${existing(p.name).contractAddress}, would skip`); continue; }
+      if (upToDate(p.name)) { console.log(`  ${p.name}: current at ${existing(p.name).contractAddress}, would skip`); continue; }
       let note: string;
       try { const a = argsOf(p); note = `${a.length} constructor arg(s), owner ${ownerFingerprint(a[0])}…`; }
       catch (e: any) { note = names.includes('PsavPassport') || names.includes('ComplianceRegistry') ? `args resolved after its dependencies deploy (${e.message})` : `NOT deployable: ${e.message}`; }
@@ -168,7 +175,7 @@ async function main() {
   if (dust === 0n) throw new Error('No DUST. Register NIGHT for DUST generation and wait (mainnet has no faucet).');
 
   for (const p of plan) {
-    if (isCurrent(p.name, existing(p.name))) { console.log(`  ${p.name}: already deployed at ${existing(p.name).contractAddress}, skipping`); continue; }
+    if (upToDate(p.name)) { console.log(`  ${p.name}: already deployed at ${existing(p.name).contractAddress}, skipping`); continue; }
     const args = argsOf(p);
     const dustBefore = dustBalance(await Rx.firstValueFrom(w.facade.state()));
     const t0 = Date.now();

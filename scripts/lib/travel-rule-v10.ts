@@ -50,6 +50,15 @@ export function readGateDeployment(root: string, network: string, fileOverride?:
   for (const n of CALLEES) {
     const a = g.links?.[n] ?? contracts[n]?.contractAddress;
     if (!a || !HEX64.test(a)) throw new Error(`${GATE} link to ${n} missing in ${file}`);
+    // The CLI also writes to the linked passport and registry with the owner key. When the file records the
+    // callee, the gate must link that record (not an earlier address) and the record must be owner-v3.
+    const rec = contracts[n];
+    if (rec?.contractAddress) {
+      if (String(rec.contractAddress).toLowerCase() !== a.toLowerCase())
+        throw new Error(`${GATE} in ${file} links an earlier ${n} (${a.slice(0, 12)}…, file records ${String(rec.contractAddress).slice(0, 12)}…); redeploy the gate with scripts/deploy-v9.ts`);
+      if (rec.accessControl !== ownerScheme(n))
+        throw new Error(`${n} in ${file} uses ${rec.accessControl ?? 'an unrecorded'} access control, not ${ownerScheme(n)}; redeploy with scripts/deploy-v9.ts`);
+    }
     links[n] = a.toLowerCase();
   }
   return { network, gate: String(g.contractAddress).toLowerCase(), links, file, ...(institution ? { institution } : {}) };

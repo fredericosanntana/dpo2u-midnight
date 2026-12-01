@@ -3,7 +3,7 @@
  *
  * WHAT: sync the wallet once, then drain a work queue of compliance attestations, sealing each on the
  * live owner-gated contracts (ComplianceRegistry, ComplianceEscrow, TrustStackRegistry, ...). The agent's
- * key is the contracts' owner: it supplies owner_secret (scripts/owner.ts) to every write.
+ * key is the contracts' owner: it supplies owner_scalar (scripts/owner.ts, derived per contract) to every write.
  *
  * SELF-FUNDING WATCHDOG: before every attestation, ensure DUST is above a floor; if not, wait for it to
  * regenerate from the agent's own registered NIGHT. Every attestation's DUST cost is written to a

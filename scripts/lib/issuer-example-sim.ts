@@ -7,6 +7,7 @@ import * as Issuer from '../../build/ShieldedDepositIssuer/contract/index.js';
 import * as Passport from '../../build/PsavPassport/contract/index.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './sim-cross-contract.js';
 import { issuerWitnesses, newPS, type IssuerPS } from './issuer-example.js';
+import { ownerScalar } from '../owner.js';
 
 export { Issuer, Passport };
 /** Dummy coin public key and a fixed block time (unix s) so expiry tests are deterministic. */
@@ -33,7 +34,7 @@ export const pure = Issuer.pureCircuits;
 async function passportChain() {
   const iss = b32('passport-issuer');
   const pw: any = {
-    owner_secret: (x: any) => [x.privateState, iss],
+    owner_scalar: (x: any) => [x.privateState, ownerScalar(iss, 'PsavPassport')],
     rule_origins: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
     rule_verdicts: (x: any) => [x.privateState, [1n, ...Array(15).fill(0n)]],
     partner_id: (x: any) => [x.privateState, b32('p')], commit_salt: (x: any) => [x.privateState, b32('s')],
@@ -41,7 +42,7 @@ async function passportChain() {
     sponsor_secret: (x: any) => [x.privateState, b32('x')],
   };
   const p = new Passport.Contract(pw);
-  const init = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_commitment(iss))).currentContractState;
+  const init = (await p.initialState(createConstructorContext({}, CPK), Passport.pureCircuits.owner_key_of(ownerScalar(iss, 'PsavPassport')))).currentContractState;
   const step = async (state: any, circuit: string, ...args: unknown[]) => (await (p.circuits as any)[circuit](createCircuitContext({
     circuitId: circuit, contractAddress: PASSPORT_ADDR, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: {}, time: T0,
   } as any), ...args)).context.callContext.currentQueryContext.state;
@@ -58,7 +59,7 @@ export async function simulateIssuer(ownerSecret: Uint8Array, assetId: Uint8Arra
   const C = new Issuer.Contract<IssuerPS>(w);
   const pc = await passportChain();
   let cross = crossContract({ [PASSPORT_ADDR]: { state: asDeployed(pc.init, pc.state, 'PsavPassport'), module: Passport } });
-  const { currentContractState } = await C.initialState(createConstructorContext(newPS(), CPK), pure.owner_commitment(ownerSecret), assetId, contractRef(PASSPORT_ADDR));
+  const { currentContractState } = await C.initialState(createConstructorContext(newPS(), CPK), pure.owner_key_of(ownerScalar(ownerSecret, 'ShieldedDepositIssuer')), assetId, contractRef(PASSPORT_ADDR));
   const sim = {
     state: currentContractState.data as any,
     /** Runs a circuit as the party holding `ps`; on success the ledger state advances. `contract` swaps in other witnesses (forgery tests). */

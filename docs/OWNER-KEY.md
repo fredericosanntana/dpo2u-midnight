@@ -40,11 +40,11 @@ other scripts refuse a deployment whose recorded scheme differs from the source.
 
 ## Rollout
 
-1. **Single-owner registries (this PR):** AgentRegistry, AgentWalletFactory, ComplianceEscrow,
+1. **Single-owner registries (PR #54, merged):** AgentRegistry, AgentWalletFactory, ComplianceEscrow,
    ComplianceEscrowV2, ComplianceRegistry, ConsentRegistry, DataAuditLog, DataSubjectRights,
    FeeDistributor, LegalSourceManifest, LgpdKitRegistry, PaymentGateway, SolvencyRegistry and
    TrustStackRegistry.
-2. **Contracts with an owner and an approver**, including the four-eyes check: TravelRuleGate,
+2. **Contracts with an owner and an approver** (PR #55, merged), including the four-eyes check: TravelRuleGate,
    LegalOrderRegistry, MandateRegistry and IssuerControls.
 
    The approver also gets a key, with the same derivation as the owner:
@@ -55,10 +55,19 @@ other scripts refuse a deployment whose recorded scheme differs from the source.
    - The approver runs `scripts/approver-keys.ts` on their own machine. It prints one line,
      `DPO2U_APPROVER_KEYS='{"TravelRuleGate":"<x>:<y>",...}'`, and only that line goes to the
      server. It replaces `DPO2U_APPROVER_COMMIT`, which the scripts now refuse.
-3. **Contracts read by other contracts:** PsavPassport, IdentityCredentialRegistry and the example
-   issuer.
+3. **Contracts read by other contracts (this PR):** PsavPassport, IdentityCredentialRegistry and the
+   example issuer (`compact/examples/ShieldedDepositIssuer.compact`).
 
-Until step 2 lands, the two schemes coexist, and each script picks the right one per contract.
+   - Accredited KYC issuers in IdentityCredentialRegistry also move to a key: `issuer_key` holds a
+     point, and `accreditIssuer(issuer_id, key, revocation_root)` takes it. The issuer derives its
+     scalar on its own machine with `issuerScalar(secret)` in `scripts/lib/identity-credential.ts`
+     (the owner derivation under the label `IdentityCredentialRegistry/issuer`) and sends only
+     `issuerKey(...)`. The same secret never gives the issuer the owner's key.
+   - `travel-rule-v10.ts` now also refuses a gate whose linked PsavPassport or ComplianceRegistry is
+     recorded with another scheme, since the CLI writes to both with the owner key.
+
+After step 3, no contract checks the owner with SHA-256. The `owner-v2` fallbacks in `scripts/owner.ts`
+are no longer used by any contract; a deployment file recorded as `owner-v2` is refused.
 
 ## Operator impact
 
