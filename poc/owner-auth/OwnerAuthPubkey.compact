@@ -1,0 +1,37 @@
+pragma language_version >= 0.21.0;
+import CompactStandardLibrary;
+
+// Variant C: the ledger keeps the owner's public key on the embedded curve (Jubjub), and the
+// circuit proves knowledge of the scalar: ecMulGenerator(owner_scalar) == owner_key.
+// Scalar multiplication on a fixed curve does not depend on hash parameters, so it should not
+// change between compiler versions. Per-contract separation is done off chain: the operator
+// derives a distinct scalar per contract from the master secret (see owner-auth.ts).
+witness owner_scalar(): Field;
+export ledger owner_key: JubjubPoint;
+
+constructor(owner_key_: JubjubPoint) {
+  owner_key = disclose(owner_key_);
+}
+
+export pure circuit owner_key_of(scalar: Field): JubjubPoint {
+  return ecMulGenerator(scalar);
+}
+
+circuit assert_owner(): [] {
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the contract owner can do this");
+}
+
+export ledger agent_statuses: Map<Bytes<32>, Uint<8>>;
+export ledger agent_roles: Map<Bytes<32>, Bytes<32>>;
+
+export circuit registerAgent(agent_did: Bytes<32>, role: Bytes<32>): [] {
+  assert_owner();
+  agent_statuses.insert(disclose(agent_did), 1 as Uint<8>);
+  agent_roles.insert(disclose(agent_did), disclose(role));
+}
+
+export circuit deactivateAgent(agent_did: Bytes<32>): [] {
+  assert_owner();
+  assert(agent_statuses.member(disclose(agent_did)), "Agent not registered");
+  agent_statuses.insert(disclose(agent_did), 0 as Uint<8>);
+}
