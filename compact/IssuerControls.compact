@@ -9,7 +9,7 @@
  *     one applied order once it is no longer active (closed, rejected, expired), and the account stays
  *     frozen while any applied order remains: the issuer cannot lift a court freeze on its own.
  *   - CLAWBACK WITH FOUR EYES. proposeClawback (issuer) -> approveClawback (approver: compliance or
- *     DPO, a key apart; its secret must not open owner_commit) -> executeClawback (issuer). Each step
+ *     DPO, a key apart; it must differ from owner_key) -> executeClawback (issuer). Each step
  *     needs the account frozen and an ACTIVE clawback order (kind 3) naming it. The amount is a salted
  *     commitment fixed at proposal: the approver approves that amount and no other. Clawed-back units
  *     go to the issuer's recovery account (recovery_account()), so total supply is unchanged until
@@ -76,8 +76,8 @@ struct SanctionsList {
   signature: JubjubSchnorrSignature;
 }
 
-witness owner_secret(): Bytes<32>;
-witness approver_secret(): Bytes<32>;
+witness owner_scalar(): JubjubScalar;
+witness approver_scalar(): JubjubScalar;
 witness holder_secret(): Bytes<32>;
 witness balance_opening(account_id: Bytes<32>): Opening;   // current opening, from the issuer's book
 witness next_salt(account_id: Bytes<32>): Bytes<32>;       // fresh salt for the new balance commitment
@@ -97,8 +97,8 @@ contract LegalOrderRegistry {
   circuit isActiveFor(order_id: Bytes<32>, kind: Uint<8>, target: Bytes<32>): Boolean;
 }
 
-export sealed ledger owner_commit: Bytes<32>;
-export sealed ledger approver_commit: Bytes<32>;
+export sealed ledger owner_key: JubjubPoint;
+export sealed ledger approver_key: JubjubPoint;
 export sealed ledger asset_id: Bytes<32>;
 export sealed ledger passport: PsavPassport;
 export sealed ledger orders: LegalOrderRegistry;
@@ -139,12 +139,12 @@ export ledger total_freezes: Counter;
 export ledger total_clawbacks: Counter;
 export ledger total_burns: Counter;
 
-// owner_commit_ = owner_commitment(issuer secret), approver_commit_ = approver_commitment(approver
-// secret), computed off chain; never pass a secret.
-constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>, asset_id_: Bytes<32>, passport_: PsavPassport, orders_: LegalOrderRegistry) {
-  assert(owner_commit_ != approver_commit_, "Approver must be a key apart from the issuer");
-  owner_commit = disclose(owner_commit_);
-  approver_commit = disclose(approver_commit_);
+// owner_key_ and approver_key_ are public keys (owner_key_of of each role's per-contract scalar),
+// computed off chain; never pass a secret.
+constructor(owner_key_: JubjubPoint, approver_key_: JubjubPoint, asset_id_: Bytes<32>, passport_: PsavPassport, orders_: LegalOrderRegistry) {
+  assert(approver_key_ != owner_key_, "Approver must be a key apart from the issuer");
+  owner_key = disclose(owner_key_);
+  approver_key = disclose(approver_key_);
   asset_id = disclose(asset_id_);
   passport = disclose(passport_);
   orders = disclose(orders_);
@@ -156,12 +156,11 @@ constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>, asset_id_: By
 
 // ---- commitments (domain-separated) ----
 
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "IssuerControls"), secret]);
-}
-
-export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+// Owner and approver keys: ecMulGenerator(scalar) on Jubjub. Both scalars are derived off chain per
+// contract with the same function (scripts/owner.ts ownerScalar), so one secret gives one key, and
+// approver_key != owner_key (constructor) keeps the two roles on different secrets.
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 export pure circuit holder_commitment(secret: Bytes<32>, account_id: Bytes<32>): Bytes<32> {
@@ -243,12 +242,13 @@ export pure circuit sanctions_path_root(p: SanctionsPath): Field {
 // ---- guards ----
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the issuer can do this");
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the issuer can do this");
 }
 
 circuit assert_approver(): [] {
-  assert(approver_commitment(approver_secret()) == approver_commit, "Only the approver can do this");
-  assert(owner_commitment(approver_secret()) != owner_commit, "The issuer key cannot approve");
+  const k = owner_key_of(approver_scalar());
+  assert(k == approver_key, "Only the approver can do this");
+  assert(k != owner_key, "The issuer key cannot approve");
 }
 
 circuit assert_holder(id: Bytes<32>): [] {

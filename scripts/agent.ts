@@ -42,7 +42,7 @@ import * as ledger from '@midnight-ntwrk/ledger-v9';
 import { MidnightBech32m, UnshieldedAddress } from '@midnight-ntwrk/wallet-sdk-address-format';
 import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, dustBalance, V10_CONTRACTS, codeVersionOf, type V9Wallet } from './lib/midnight-v9.js';
-import { ownerSecret, ownerWitnesses, ownerScheme, scoreSalt, setScoreSalt } from './owner.js';
+import { ownerSecret, ownerScalar, ownerWitnesses, ownerScheme, scoreSalt, setScoreSalt } from './owner.js';
 
 import * as ComplianceRegistry from '../build/ComplianceRegistry/contract/index.js';
 import * as ComplianceEscrow from '../build/ComplianceEscrow/contract/index.js';
@@ -199,8 +199,8 @@ const tw = (k: 'o' | 'b' | 'amount' | 'list' | 'pepper', name: string) => (x: an
   return [x.privateState, transferWitness[k]];
 };
 const gateWitnessesFor = (secret: Uint8Array) => ({
-  owner_secret: (x: any) => [x.privateState, secret],
-  approver_secret: () => { throw new Error('witness approver_secret: approvals never run in the agent'); },
+  owner_scalar: (x: any) => [x.privateState, ownerScalar(secret, 'TravelRuleGate')],
+  approver_scalar: () => { throw new Error('witness approver_scalar: approvals never run in the agent'); },
   originator_data: tw('o', 'originator_data'), beneficiary_data: tw('b', 'beneficiary_data'),
   transfer_amount: tw('amount', 'transfer_amount'), sanctions_list: tw('list', 'sanctions_list'),
   sanctions_pepper: tw('pepper', 'sanctions_pepper'),

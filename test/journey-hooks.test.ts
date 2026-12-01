@@ -19,6 +19,7 @@ import { institutionGateInputs, recordInstitutionGate, institutionGate, companyI
 import { readGateDeployment } from '../scripts/lib/travel-rule-v10.js';
 import { buildEvidencePack } from '../src/evidence/gateway.js';
 import { DisclosureGovernance } from '../src/disclosure/governance.js';
+import { formatKey } from '../scripts/owner.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hx = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -228,20 +229,21 @@ describe('E6 daemon: Travel Rule items from the gateway', () => {
 });
 
 describe('E6: one TravelRuleGate per institution', () => {
-  it('inputs: the institution approver commitment is required; ids are checked', () => {
-    const c = 'cd'.repeat(32);
-    const i = institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'company:alpha', approverCommit: c, thresholdCents: '50000' }, {});
-    assert.equal(Buffer.from(i.approverCommit).toString('hex'), c);
+  it('inputs: the institution approver key is required; ids are checked', () => {
+    const c = 'cd'.repeat(32) + ':' + 'ef'.repeat(32);
+    const i = institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'company:alpha', approverKey: c, thresholdCents: '50000' }, {});
+    assert.equal(formatKey(i.approverKey), c);
     assert.equal(i.thresholdCents, 50_000n);
-    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x' }, {}), /approver commitment is required/);
-    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', approverCommit: c }, {}), /self-company-id/);
-    assert.throws(() => institutionGateInputs({ institution: 'Banco X', selfCompanyId: 'x', approverCommit: c }, {}), /institution id/);
-    assert.equal(institutionGateInputs({ institution: 'vasp-beta', selfCompanyId: 'x' }, { DPO2U_APPROVER_COMMIT: c }).thresholdCents, 100_000n);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x' }, {}), /approver key is required/);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: 'x', approverKey: 'cd'.repeat(32) }, {}), /approver key is required/);
+    assert.throws(() => institutionGateInputs({ institution: 'vasp-alpha', approverKey: c }, {}), /self-company-id/);
+    assert.throws(() => institutionGateInputs({ institution: 'Banco X', selfCompanyId: 'x', approverKey: c }, {}), /institution id/);
+    assert.equal(institutionGateInputs({ institution: 'vasp-beta', selfCompanyId: 'x' }, { DPO2U_APPROVER_KEYS: JSON.stringify({ TravelRuleGate: c }) }).thresholdCents, 100_000n);
   });
 
   it('self_company_id: the gate constructor bytes equal the company_id bytes the E4 self-attestation writes', () => {
     const cid = hx('dpo2u.company:licenciada-staging-fictitious');
-    const gateSelf = companyIdBytes(institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: cid, approverCommit: 'cd'.repeat(32) }, {}).selfCompanyId);
+    const gateSelf = companyIdBytes(institutionGateInputs({ institution: 'vasp-alpha', selfCompanyId: cid, approverKey: 'cd'.repeat(32) + ':' + 'ef'.repeat(32) }, {}).selfCompanyId);
     const e4 = parseCompanyAttestation({ company_id: cid, evidence_hash: hx('r'), verdict: 'PASS', score: 100, threshold: 100, passport_ref: 'p', regimes: ['LGPD'], engine: 'e' }).companyId;
     assert.deepEqual(gateSelf, e4);
     assert.equal(Buffer.from(gateSelf).toString('hex'), cid);

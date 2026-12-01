@@ -8,12 +8,13 @@ import * as assert from 'node:assert/strict';
 import { createCircuitContext, createConstructorContext } from '@midnight-ntwrk/compact-runtime';
 import { Contract, ledger, pureCircuits } from '../build/LegalOrderRegistry/contract/index.js';
 import { b32, simAddress, SIM_BLOCK_HASH, publicStateHex } from './helpers.js';
+import { ownerScalar } from '../scripts/owner.js';
 
 type PS = { ownerSecret: Uint8Array; approver: Uint8Array };
 const OWNER = b32('owner-secret-test-only'), APPROVER = b32('approver-secret-test-only'), STRANGER = b32('stranger');
 const witnesses = {
-  owner_secret: (c: any) => [c.privateState, c.privateState.ownerSecret],
-  approver_secret: (c: any) => [c.privateState, c.privateState.approver],
+  owner_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.ownerSecret, 'LegalOrderRegistry')],
+  approver_scalar: (c: any) => [c.privateState, ownerScalar(c.privateState.approver, 'LegalOrderRegistry')],
 };
 const CPK = '0'.repeat(64), ADDR = simAddress(0x10e6), T0 = 1_800_000_000;
 const ORDER = b32('order-1'), AUTH = b32('BR-TJSP-1VC'), HASH = b32('hmac-of-document'), TARGET = b32('transfer-or-account-1');
@@ -22,7 +23,7 @@ const st = (r: { context: any }) => r.context.callContext.currentQueryContext.st
 async function setup() {
   const contract = new Contract<PS>(witnesses as any);
   const ps: PS = { ownerSecret: OWNER, approver: APPROVER };
-  const { currentContractState } = await contract.initialState(createConstructorContext(ps, CPK), pureCircuits.owner_commitment(OWNER), pureCircuits.approver_commitment(APPROVER));
+  const { currentContractState } = await contract.initialState(createConstructorContext(ps, CPK), pureCircuits.owner_key_of(ownerScalar(OWNER, 'LegalOrderRegistry')), pureCircuits.owner_key_of(ownerScalar(APPROVER, 'LegalOrderRegistry')));
   const mk = (state: any, p: PS = ps, t = T0) => createCircuitContext({ circuitId: 't', contractAddress: ADDR, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: p, time: t, parentBlockHash: SIM_BLOCK_HASH } as any);
   return { contract, mk, s0: currentContractState };
 }
@@ -57,13 +58,9 @@ describe('LegalOrderRegistry', () => {
     const a = await contract.circuits.approveOrder(mk(s), ORDER);
     await assert.rejects(contract.circuits.addTarget(mk(st(a)), ORDER, b32('more')), /only while the order is pending/);
     await assert.rejects(contract.circuits.approveOrder(mk(st(a)), ORDER), /Only a pending order/);
-    // a deployment whose approver commitment is approver_commitment(owner secret) still cannot approve with the owner key
-    const c2 = new Contract<PS>(witnesses as any);
-    const ps: PS = { ownerSecret: OWNER, approver: OWNER };
-    const { currentContractState } = await c2.initialState(createConstructorContext(ps, CPK), pureCircuits.owner_commitment(OWNER), pureCircuits.approver_commitment(OWNER));
-    const mk2 = (state: any) => createCircuitContext({ circuitId: 't', contractAddress: ADDR, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: ps, time: T0, parentBlockHash: SIM_BLOCK_HASH } as any);
-    const r = await c2.circuits.registerOrder(mk2(currentContractState), ORDER, AUTH, HASH, 2n, BigInt(T0), BigInt(T0 + 10));
-    await assert.rejects(c2.circuits.approveOrder(mk2(st(r)), ORDER), /owner key cannot approve/);
+    // the owner's secret gives the owner's key, which is not the approver key
+    const r2 = await contract.circuits.registerOrder(mk(s), b32('o3'), AUTH, HASH, 2n, BigInt(T0), BigInt(T0 + 10));
+    await assert.rejects(contract.circuits.approveOrder(mk(st(r2), { ownerSecret: OWNER, approver: OWNER }), b32('o3')), /Only the order approver/);
   });
 
   it('validity window at block time; reject and close end the order', async () => {
@@ -92,9 +89,9 @@ describe('LegalOrderRegistry', () => {
     assert.ok(hex.includes(Buffer.from(pureCircuits.target_key(ORDER, TARGET)).toString('hex')));
   });
 
-  it('constructor refuses the same commitment for owner and approver', async () => {
+  it('constructor refuses the same key for owner and approver (one secret gives one key)', async () => {
     const c = new Contract<PS>(witnesses as any);
-    const same = pureCircuits.owner_commitment(OWNER);
+    const same = pureCircuits.owner_key_of(ownerScalar(OWNER, 'LegalOrderRegistry'));
     await assert.rejects(async () => c.initialState(createConstructorContext({ ownerSecret: OWNER, approver: APPROVER }, CPK), same, same), /key apart from the owner/);
   });
 });

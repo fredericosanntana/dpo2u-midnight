@@ -6,7 +6,8 @@
  *   MIDNIGHT_NETWORK=preview npx tsx scripts/deploy-v9.ts --dry-run --all   # no wallet, prints the plan
  *
  * Mainnet needs CONFIRM_MAINNET=yes, BLOCKFROST_PROJECT_ID, DPO2U_OWNER_SECRET and PRIVATE_STATE_PASSWORD
- * (see scripts/lib/midnight-v9.ts). Every contract gets owner_commit = owner_commitment(owner secret).
+ * (see scripts/lib/midnight-v9.ts). Every contract gets its owner value from ownerCommit (scripts/owner.ts):
+ * owner_key for owner-v3 contracts, owner_commit for owner-v2.
  * TravelRuleGate (v10) also takes, in order:
  *   threshold_cents   TRAVEL_RULE_THRESHOLD_CENTS (default 100000 = R$ 1.000,00)
  *   passport          address of PsavPassport (deployed earlier in this run or in the deployment file)
@@ -14,14 +15,16 @@
  *   self_company_id   TRAVEL_RULE_SELF_COMPANY_ID (required): the company_id this VASP is attested
  *                     under in the ComplianceRegistry: 64 hex = those 32 bytes (the gateway's sha256 company id),
  *                     any other label = UTF-8 padded to 32 bytes (companyIdBytes, scripts/lib/institutions.ts)
- *   approver_commit   DPO2U_APPROVER_COMMIT, or computed from DPO2U_APPROVER_SECRET; a key apart
- *                     from the owner's (scripts/owner.ts). Testnets may derive it from the seed.
+ *   approver_key      DPO2U_APPROVER_KEYS (public keys from scripts/approver-keys.ts), or computed from
+ *                     DPO2U_APPROVER_SECRET; a key apart from the owner's (scripts/owner.ts). Testnets may
+ *                     derive it from the seed.
  * So PsavPassport and ComplianceRegistry deploy before TravelRuleGate.
  *
  * Per institution (one gate per client, sharing PsavPassport and ComplianceRegistry):
  *   MIDNIGHT_NETWORK=preview npx tsx scripts/deploy-v9.ts --institution <id> --self-company-id <id> \
- *       --approver-commit <hex32> [--threshold-cents N] [--plan]
- * The approver commitment is the institution's (or DPO2U_APPROVER_COMMIT); never a secret, never derived.
+ *       --approver-key <x hex>:<y hex> [--threshold-cents N] [--plan]
+ * The approver key is the institution's public key for its gate (or DPO2U_APPROVER_KEYS.TravelRuleGate);
+ * never a secret, never derived.
  * Recorded under institutions.<id>.TravelRuleGate (scripts/lib/institutions.ts); travel-rule-v10.ts
  * selects it with --institution <id>. --plan is an alias of --dry-run.
  * Contracts whose code changed in v10 (V10_CONTRACTS) are redeployed over an older entry; the rest
@@ -47,7 +50,7 @@ import { deployContract } from '@midnight-ntwrk/midnight-js-contracts';
 import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import * as Rx from 'rxjs';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, dustBalance, V10_CONTRACTS, codeVersionOf } from './lib/midnight-v9.js';
-import { ownerSecret, ownerCommit, ownerScalar, ownerScheme, ownerFingerprint, approverCommit } from './owner.js';
+import { ownerSecret, ownerCommit, ownerScalar, ownerScheme, ownerFingerprint, approverKey, formatKey } from './owner.js';
 import { encodeContractAddress } from '@midnight-ntwrk/compact-runtime';
 import { institutionGateInputs, institutionGate, recordInstitutionGate, companyIdBytes } from './lib/institutions.js';
 import { controllerKitGate } from './lib/controller-kit-gate.js';
@@ -66,7 +69,7 @@ function linked(c: ArgCtx, name: string): { bytes: Uint8Array } {
   return contractRef(a);
 }
 
-/** Contracts and their constructor args after owner_commit. Order = deploy order. */
+/** Contracts and their constructor args after the owner value. Order = deploy order. */
 const CONTRACTS: Record<string, (c: ArgCtx) => unknown[]> = {
   ComplianceRegistry: () => [],
   PsavPassport: () => [],
@@ -76,11 +79,11 @@ const CONTRACTS: Record<string, (c: ArgCtx) => unknown[]> = {
     return [
       BigInt(process.env.TRAVEL_RULE_THRESHOLD_CENTS ?? '100000'),
       linked(c, 'PsavPassport'), linked(c, 'ComplianceRegistry'),
-      companyIdBytes(self), approverCommit(c.mod, c.net, c.secret),
+      companyIdBytes(self), approverKey(c.mod, 'TravelRuleGate', c.net, c.secret),
     ];
   },
-  // approver_commit as for the gate: the same DPO/compliance key approves disclosures and orders.
-  LegalOrderRegistry: (c) => [approverCommit(c.mod, c.net, c.secret)],
+  // The same DPO/compliance secret approves disclosures and orders, with one key per contract.
+  LegalOrderRegistry: (c) => [approverKey(c.mod, 'LegalOrderRegistry', c.net, c.secret)],
   ConsentRegistry: () => [],
   DataSubjectRights: () => [],
   DataAuditLog: () => [],
@@ -101,7 +104,7 @@ const isCurrent = (name: string, e: any) => e?.accessControl === ownerScheme(nam
 
 const { values } = parseArgs({
   options: { only: { type: 'string' }, all: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false }, plan: { type: 'boolean', default: false },
-    institution: { type: 'string' }, 'self-company-id': { type: 'string' }, 'approver-commit': { type: 'string' }, 'threshold-cents': { type: 'string' } },
+    institution: { type: 'string' }, 'self-company-id': { type: 'string' }, 'approver-key': { type: 'string' }, 'threshold-cents': { type: 'string' } },
 });
 const dryRun = values['dry-run'] || values.plan;
 if (values.institution && (values.only || values.all)) throw new Error('--institution deploys only that institution\'s TravelRuleGate; do not combine it with --only/--all');
@@ -141,11 +144,11 @@ async function main() {
     return { name, zk, mod };
   }));
   // Args are built at deploy time (the gate needs the addresses of contracts deployed just before it).
-  // Institution mode: the gate's args come from the institution (its approver commitment, company id, threshold).
-  const inst = values.institution ? institutionGateInputs({ institution: values.institution, selfCompanyId: values['self-company-id'], approverCommit: values['approver-commit'], thresholdCents: values['threshold-cents'] }) : undefined;
+  // Institution mode: the gate's args come from the institution (its approver key, company id, threshold).
+  const inst = values.institution ? institutionGateInputs({ institution: values.institution, selfCompanyId: values['self-company-id'], approverKey: values['approver-key'], thresholdCents: values['threshold-cents'] }) : undefined;
   const instLinked = (n: string) => { const a = addressOf(n); if (!a) throw new Error(`institution gate needs a current ${n} in ${path.basename(OUT)}: deploy the shared contracts first`); return contractRef(a); };
   const argsOf = (p: { name: string; mod: any }) => inst
-    ? [ownerCommit(p.mod, secret, p.name), inst.thresholdCents, instLinked('PsavPassport'), instLinked('ComplianceRegistry'), companyIdBytes(inst.selfCompanyId), inst.approverCommit]
+    ? [ownerCommit(p.mod, secret, p.name), inst.thresholdCents, instLinked('PsavPassport'), instLinked('ComplianceRegistry'), companyIdBytes(inst.selfCompanyId), inst.approverKey]
     : [ownerCommit(p.mod, secret, p.name), ...CONTRACTS[p.name]({ net: net.name, secret, mod: p.mod, addressOf })];
   const existing = (name: string) => (values.institution ? institutionGate(out, values.institution) : out.contracts[name]);
   console.log(`[deploy] ${net.name}: ${plan.map((p) => p.name).join(', ')}${values.institution ? ` for institution ${values.institution}` : ''}`);
@@ -185,7 +188,7 @@ async function main() {
       ...(p.name === 'TravelRuleGate' ? { links: { PsavPassport: addressOf('PsavPassport'), ComplianceRegistry: addressOf('ComplianceRegistry') } } : {}),
       dustSpent: String(dustBefore - dustAfter), dustBefore: String(dustBefore), seconds: Math.round((Date.now() - t0) / 1000) };
     if (inst) recordInstitutionGate(out, values.institution!, { ...entry, institution: values.institution, selfCompanyId: inst.selfCompanyId,
-      approverCommit: Buffer.from(inst.approverCommit).toString('hex'), thresholdCents: String(inst.thresholdCents) });
+      approverKey: formatKey(inst.approverKey), thresholdCents: String(inst.thresholdCents) });
     else out.contracts[p.name] = entry;
     fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + '\n');
     console.log(`  ${p.name}: ${d.contractAddress} (block ${d.blockHeight}, DUST spent ~${dustBefore - dustAfter})`);

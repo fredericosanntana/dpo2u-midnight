@@ -32,8 +32,8 @@ describe('owner value: one per contract', () => {
 
   it('two owner-v2 contracts with the same secret differ, and neither is the bare hash of the secret', async () => {
     const secret = b32('the-same-secret-everywhere');
-    const a = await import('../build/LegalOrderRegistry/contract/index.js');
-    const b = await import('../build/TravelRuleGate/contract/index.js');
+    const a = await import('../build/IdentityCredentialRegistry/contract/index.js');
+    const b = await import('../build/PsavPassport/contract/index.js');
     assert.notEqual(hex(a.pureCircuits.owner_commitment(secret)), hex(b.pureCircuits.owner_commitment(secret)));
     const p = await import('../build/PsavPassport/contract/index.js');
     // sponsor_commitment (bare-hash era) must not collide with the owner commit of the same secret
@@ -42,7 +42,8 @@ describe('owner value: one per contract', () => {
 
   it('owner-v3 contracts keep a Jubjub key from a per-contract scalar; the scheme is read from compact/', async () => {
     assert.equal(ownerScheme('AgentRegistry'), 'owner-v3');
-    assert.equal(ownerScheme('TravelRuleGate'), 'owner-v2');
+    assert.equal(ownerScheme('TravelRuleGate'), 'owner-v3');
+    assert.equal(ownerScheme('PsavPassport'), 'owner-v2');
     const secret = b32('the-same-secret-everywhere');
     assert.notEqual(ownerScalar(secret, 'AgentRegistry'), ownerScalar(secret, 'ConsentRegistry'));
     assert.throws(() => ownerScalar(secret, ''), /contract name/);

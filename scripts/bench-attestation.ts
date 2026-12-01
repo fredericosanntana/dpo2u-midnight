@@ -32,7 +32,7 @@ import * as Rx from 'rxjs';
 import { findDeployedContract } from '@midnight-ntwrk/midnight-js-contracts';
 import { CompiledContract } from '@midnight-ntwrk/compact-js';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, dustBalance, CODE_VERSION, type V9Wallet } from './lib/midnight-v9.js';
-import { ownerSecret, ownerWitnesses, scoreSalt, setScoreSalt } from './owner.js';
+import { ownerSecret, ownerScalar, ownerWitnesses, scoreSalt, setScoreSalt } from './owner.js';
 import { newProviderKey, signSanctionsList, SanctionsTree, newPepper, pepperCommitment, keyedEntries } from './lib/sanctions-list.js';
 import { newAckKey, signAck, ackWitness } from './lib/transfer-ack.js';
 import { companyIdBytes } from './lib/institutions.js';
@@ -203,7 +203,7 @@ async function runGate(w: V9Wallet, g: { lib: any; dep: any }, runs: number, tag
   const ack = newAckKey();
   const refuse = (n: string) => () => { throw new Error(`witness ${n} not used by the bench`); };
   const compiled = (CompiledContract.make('TravelRuleGate', mod.Contract) as any).pipe((CompiledContract as any).withWitnesses({
-    owner_secret: (x: any) => [x.privateState, secret], approver_secret: refuse('approver_secret'),
+    owner_scalar: (x: any) => [x.privateState, ownerScalar(secret, 'TravelRuleGate')], approver_scalar: refuse('approver_scalar'),
     originator_data: (x: any) => [x.privateState, cur.o], beneficiary_data: (x: any) => [x.privateState, cur.b],
     transfer_amount: (x: any) => [x.privateState, 250_000n], sanctions_path: (x: any, key: bigint) => [x.privateState, tree.path(key)],
     sanctions_list: (x: any) => [x.privateState, list], sanctions_pepper: (x: any) => [x.privateState, pepper],

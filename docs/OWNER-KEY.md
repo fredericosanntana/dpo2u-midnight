@@ -46,6 +46,15 @@ other scripts refuse a deployment whose recorded scheme differs from the source.
    TrustStackRegistry.
 2. **Contracts with an owner and an approver**, including the four-eyes check: TravelRuleGate,
    LegalOrderRegistry, MandateRegistry and IssuerControls.
+
+   The approver also gets a key, with the same derivation as the owner:
+   `approver_key = owner_key_of(ownerScalar(approver_secret, <contract>))`.
+
+   - One secret gives one key, so the constructor's `approver_key != owner_key` keeps the two roles
+     on different secrets. The approval circuits also refuse an approving key equal to `owner_key`.
+   - The approver runs `scripts/approver-keys.ts` on their own machine. It prints one line,
+     `DPO2U_APPROVER_KEYS='{"TravelRuleGate":"<x>:<y>",...}'`, and only that line goes to the
+     server. It replaces `DPO2U_APPROVER_COMMIT`, which the scripts now refuse.
 3. **Contracts read by other contracts:** PsavPassport, IdentityCredentialRegistry and the example
    issuer.
 

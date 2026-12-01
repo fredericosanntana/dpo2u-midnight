@@ -9,6 +9,7 @@ import * as Passport from '../../build/PsavPassport/contract/index.js';
 import * as Orders from '../../build/LegalOrderRegistry/contract/index.js';
 import { simAddress, contractRef, asDeployed, crossContract, SIM_BLOCK_HASH } from './sim-cross-contract.js';
 import { controlsWitnesses, type ControlsPS } from './issuer-controls.js';
+import { ownerScalar } from '../owner.js';
 
 export { Controls, Passport, Orders };
 export const CPK = '0'.repeat(64);
@@ -55,11 +56,11 @@ async function passportChain() {
 
 async function ordersChain() {
   const ow: any = {
-    owner_secret: (x: any) => [x.privateState, ORDER_OWNER],
-    approver_secret: (x: any) => [x.privateState, ORDER_APPROVER],
+    owner_scalar: (x: any) => [x.privateState, ownerScalar(ORDER_OWNER, 'LegalOrderRegistry')],
+    approver_scalar: (x: any) => [x.privateState, ownerScalar(ORDER_APPROVER, 'LegalOrderRegistry')],
   };
   const o = new Orders.Contract(ow);
-  const init = (await o.initialState(createConstructorContext({}, CPK), Orders.pureCircuits.owner_commitment(ORDER_OWNER), Orders.pureCircuits.approver_commitment(ORDER_APPROVER))).currentContractState;
+  const init = (await o.initialState(createConstructorContext({}, CPK), Orders.pureCircuits.owner_key_of(ownerScalar(ORDER_OWNER, 'LegalOrderRegistry')), Orders.pureCircuits.owner_key_of(ownerScalar(ORDER_APPROVER, 'LegalOrderRegistry')))).currentContractState;
   const step = async (state: any, circuit: string, args: unknown[], time = T0) => (await (o.circuits as any)[circuit](createCircuitContext({
     circuitId: circuit, contractAddress: ORDERS_ADDR, coinPublicKeyOrZswapState: CPK, contractState: state, privateState: {}, time, parentBlockHash: SIM_BLOCK_HASH,
   } as any), ...args)).context.callContext.currentQueryContext.state;
@@ -79,7 +80,7 @@ export async function simulateControls(ownerSecret: Uint8Array, approverSecret: 
   });
   let cross = refresh();
   const { currentContractState } = await C.initialState(createConstructorContext({ book: new Map(), pending: new Map(), amounts: new Map(), identities: new Map() } as ControlsPS, CPK),
-    pure.owner_commitment(ownerSecret), pure.approver_commitment(approverSecret), assetId, contractRef(PASSPORT_ADDR), contractRef(ORDERS_ADDR));
+    pure.owner_key_of(ownerScalar(ownerSecret, 'IssuerControls')), pure.owner_key_of(ownerScalar(approverSecret, 'IssuerControls')), assetId, contractRef(PASSPORT_ADDR), contractRef(ORDERS_ADDR));
   const sim = {
     state: currentContractState.data as any,
     async call(circuit: string, ps: ControlsPS, args: unknown[], time = T0): Promise<any> {

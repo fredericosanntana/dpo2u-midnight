@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { codeVersionOf } from './midnight-v9.js';
 import { institutionGate } from './institutions.js';
+import { ownerScalar } from '../owner.js';
 
 export const GATE = 'TravelRuleGate';
 export const CALLEES = ['PsavPassport', 'ComplianceRegistry'] as const;
@@ -122,8 +123,8 @@ export function parseTransferWitness(j: TransferWitness): { o: PartyBytes; b: Pa
  * The approver signs approveDisclosure with its own secret, never the owner's.
  *   testnets: DPO2U_APPROVER_SECRET (env) or --approver-secret-stdin
  *   mainnet:  --approver-secret-stdin only (typed or piped from outside the VPS; never stored here)
- * Checks against the gate's public ledger: the secret must open approver_commit and must NOT open
- * owner_commit (a secret equal to the owner's is refused even if someone deployed it that way).
+ * Checks against the gate's public ledger: the secret's key must equal approver_key and must NOT equal
+ * owner_key (a secret equal to the owner's is refused even if someone deployed it that way).
  */
 export function resolveApproverSecret(network: string, src: { env?: string; stdin?: string }): Uint8Array {
   const fromStdin = (src.stdin ?? '').trim();
@@ -135,9 +136,11 @@ export function resolveApproverSecret(network: string, src: { env?: string; stdi
   return new Uint8Array(Buffer.from(v, 'hex'));
 }
 
-export function checkApproverAgainstLedger(gate: any, secret: Uint8Array, L: { owner_commit: Uint8Array; approver_commit: Uint8Array }): void {
-  if (Buffer.from(gate.pureCircuits.owner_commitment(secret)).equals(Buffer.from(L.owner_commit))) throw new Error('This is the owner secret: the owner cannot approve a disclosure');
-  if (!Buffer.from(gate.pureCircuits.approver_commitment(secret)).equals(Buffer.from(L.approver_commit))) throw new Error('This secret does not open the gate approver_commit');
+export function checkApproverAgainstLedger(gate: any, secret: Uint8Array, L: { owner_key: { x: bigint; y: bigint }; approver_key: { x: bigint; y: bigint } }): void {
+  const k = gate.pureCircuits.owner_key_of(ownerScalar(secret, 'TravelRuleGate'));
+  const same = (a: { x: bigint; y: bigint }, b: { x: bigint; y: bigint }) => a.x === b.x && a.y === b.y;
+  if (same(k, L.owner_key)) throw new Error('This is the owner secret: the owner cannot approve a disclosure');
+  if (!same(k, L.approver_key)) throw new Error('This secret does not match the gate approver_key');
 }
 
 /** Gate ledger from a midnight-js 5 queryContractState read (serialized state -> ledger view). */

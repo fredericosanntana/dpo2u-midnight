@@ -8,8 +8,8 @@ Code: the contract, `scripts/lib/issuer-controls.ts` (witnesses, the issuer's bo
 
 | Role | Key | Does |
 |---|---|---|
-| Issuer | `owner_secret` (opens `owner_commit`) | enrolls accounts, issues, settles requests, freezes, proposes and executes clawbacks, burns recovered units |
-| Approver | `approver_secret` (compliance or DPO; must not open `owner_commit`) | approves each clawback |
+| Issuer | `owner_scalar` (its key is `owner_key`) | enrolls accounts, issues, settles requests, freezes, proposes and executes clawbacks, burns recovered units |
+| Approver | `approver_scalar` (compliance or DPO; its key is `approver_key`, never `owner_key`) | approves each clawback |
 | Holder | `holder_secret`, bound to one account | files redemption and transfer requests |
 | Legal team | its own keys in `LegalOrderRegistry` | registers and activates the orders that freezes and clawbacks need |
 

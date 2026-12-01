@@ -70,13 +70,13 @@ async function chain() {
   const gate = new Gate.Contract({
     originator_data: (x: any) => [x.privateState, x.privateState.o], beneficiary_data: (x: any) => [x.privateState, x.privateState.b],
     transfer_amount: (x: any) => [x.privateState, 250_000n], sanctions_path: (x: any, key: bigint) => [x.privateState, TREE.path(key)],
-    owner_secret: (x: any) => [x.privateState, OWNER], approver_secret: (x: any) => [x.privateState, x.privateState.approver ?? APPROVER],
+    owner_scalar: (x: any) => [x.privateState, ownerScalar(OWNER, 'TravelRuleGate')], approver_scalar: (x: any) => [x.privateState, ownerScalar(x.privateState.approver ?? APPROVER, 'TravelRuleGate')],
     sanctions_list: (x: any) => [x.privateState, LIST], sanctions_pepper: (x: any) => [x.privateState, PEPPER],
     // v13: the beneficiary VASP's signed acknowledgement of the payload envelope
     transfer_ack: (x: any, tid: Uint8Array) => [x.privateState, ackWitness(signAck(Gate as any, ACK.sk, { transfer_id: Buffer.from(tid).toString('hex'), envelope_hash: 'e7'.repeat(32), originator_root: Buffer.from(x.ledger.originator_root.lookup(tid)).toString('hex') }))],
   } as any);
-  const gInit0 = (await gate.initialState(createConstructorContext({}, CPK), Gate.pureCircuits.owner_commitment(OWNER), 100_000n,
-    contractRef(PASSPORT), contractRef(REGISTRY), SELF, Gate.pureCircuits.approver_commitment(APPROVER))).currentContractState;
+  const gInit0 = (await gate.initialState(createConstructorContext({}, CPK), Gate.pureCircuits.owner_key_of(ownerScalar(OWNER, 'TravelRuleGate')), 100_000n,
+    contractRef(PASSPORT), contractRef(REGISTRY), SELF, Gate.pureCircuits.owner_key_of(ownerScalar(APPROVER, 'TravelRuleGate')))).currentContractState;
   // the sanctions-list provider is registered before any evaluation (what `register-provider` does on chain)
   const regd = await gate.circuits.registerSanctionsProvider(createCircuitContext({ circuitId: 'r', contractAddress: GATE, coinPublicKeyOrZswapState: CPK, contractState: gInit0, privateState: {}, time: T0 } as any), PROVIDER_ID, PROVIDER.pk);
   const gInit: any = new ContractState();
@@ -159,11 +159,11 @@ describe('travel-rule-v10: approver key', () => {
     assert.throws(() => resolveApproverSecret('preview', { env: 'abc' }), /32 bytes of hex/);
   });
 
-  it('refuses the owner secret and a secret that does not open approver_commit', async () => {
+  it('refuses the owner secret and a secret whose key is not approver_key', async () => {
     const { gInit } = await chain();
     const L = Gate.ledger(gInit.data);
     assert.throws(() => checkApproverAgainstLedger(Gate, OWNER, L), /owner cannot approve/);
-    assert.throws(() => checkApproverAgainstLedger(Gate, b32('someone'), L), /does not open/);
+    assert.throws(() => checkApproverAgainstLedger(Gate, b32('someone'), L), /does not match/);
     assert.doesNotThrow(() => checkApproverAgainstLedger(Gate, APPROVER, L));
   });
 });

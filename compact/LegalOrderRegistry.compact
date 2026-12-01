@@ -16,16 +16,16 @@
  * Status: 1 PENDING (registered by the owner), 2 ACTIVE (approved by the approver),
  *         3 CLOSED (owner), 4 REJECTED (approver, from PENDING).
  * Four eyes: the owner registers, the approver (a key apart: DPO or compliance) activates, and the
- * approver's secret must not open owner_commit (same rule as TravelRuleGate.approveDisclosure).
+ * approver's key must differ from owner_key (same rule as TravelRuleGate.approveDisclosure).
  * Targets are added only while PENDING, so an approved order cannot grow its scope.
  */
 pragma language_version >= 0.21.0;
 import CompactStandardLibrary;
 
-witness owner_secret(): Bytes<32>;
-witness approver_secret(): Bytes<32>;
-export ledger owner_commit: Bytes<32>;
-export ledger approver_commit: Bytes<32>;
+witness owner_scalar(): JubjubScalar;
+witness approver_scalar(): JubjubScalar;
+export ledger owner_key: JubjubPoint;
+export ledger approver_key: JubjubPoint;
 
 export ledger order_authority: Map<Bytes<32>, Bytes<32>>;
 export ledger order_hash: Map<Bytes<32>, Bytes<32>>;
@@ -37,18 +37,17 @@ export ledger order_targets: Set<Bytes<32>>;
 export ledger total_orders: Counter;
 export ledger total_approved: Counter;
 
-constructor(owner_commit_: Bytes<32>, approver_commit_: Bytes<32>) {
-  assert(owner_commit_ != approver_commit_, "Approver must be a key apart from the owner");
-  owner_commit = disclose(owner_commit_);
-  approver_commit = disclose(approver_commit_);
+constructor(owner_key_: JubjubPoint, approver_key_: JubjubPoint) {
+  assert(approver_key_ != owner_key_, "Approver must be a key apart from the owner");
+  owner_key = disclose(owner_key_);
+  approver_key = disclose(approver_key_);
 }
 
-export pure circuit owner_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<3, Bytes<32>>>([pad(32, "dpo2u/owner/v1"), pad(32, "LegalOrderRegistry"), secret]);
-}
-
-export pure circuit approver_commitment(secret: Bytes<32>): Bytes<32> {
-  return persistentHash<Vector<2, Bytes<32>>>([pad(32, "dpo2u/approver/v1"), secret]);
+// Owner and approver keys: ecMulGenerator(scalar) on Jubjub. Both scalars are derived off chain per
+// contract with the same function (scripts/owner.ts ownerScalar), so one secret gives one key, and
+// approver_key != owner_key (constructor) keeps the two roles on different secrets.
+export pure circuit owner_key_of(scalar: JubjubScalar): JubjubPoint {
+  return ecMulGenerator(scalar);
 }
 
 export pure circuit target_key(order_id: Bytes<32>, target: Bytes<32>): Bytes<32> {
@@ -56,12 +55,13 @@ export pure circuit target_key(order_id: Bytes<32>, target: Bytes<32>): Bytes<32
 }
 
 circuit assert_owner(): [] {
-  assert(owner_commitment(owner_secret()) == owner_commit, "Only the contract owner can do this");
+  assert(owner_key_of(owner_scalar()) == owner_key, "Only the contract owner can do this");
 }
 
 circuit assert_approver(): [] {
-  assert(approver_commitment(approver_secret()) == approver_commit, "Only the order approver can do this");
-  assert(owner_commitment(approver_secret()) != owner_commit, "The owner key cannot approve an order");
+  const k = owner_key_of(approver_scalar());
+  assert(k == approver_key, "Only the order approver can do this");
+  assert(k != owner_key, "The owner key cannot approve an order");
 }
 
 export circuit registerOrder(

@@ -59,7 +59,7 @@ import { ZKConfigRegistry } from '@midnight-ntwrk/midnight-js-types';
 import { NodeZkConfigProvider } from '@midnight-ntwrk/midnight-js-node-zk-config-provider';
 import { httpClientProofProvider } from '@midnight-ntwrk/midnight-js-http-client-proof-provider';
 import { networkConfig, openWallet, ensureDust, makeProviders, masterSeedHex, type V9Wallet } from './lib/midnight-v9.js';
-import { ownerSecret, scoreSalt, setScoreSalt, ownerWitnesses } from './owner.js';
+import { ownerSecret, ownerScalar, scoreSalt, setScoreSalt, ownerWitnesses } from './owner.js';
 import {
   GATE, COMMANDS, type Command, type CalleeName, readGateDeployment, moduleProviderFor, zkDirs, buildDir,
   b32, hashArg, idArg, hex, readTransferWitness, resolveApproverSecret, checkApproverAgainstLedger, grantStatus, plan, gateLedgerOf, parseProviderKey,
@@ -237,8 +237,8 @@ async function main() {
       const tree = list ? treeForSignedRoot(readEntries(fs.readFileSync(values['sanctions-entries']!, 'utf8')), list.list_root) : undefined;
       const pepper = list ? readPepperFile(values['sanctions-pepper']!, list.pepper_commit) : undefined;
       target = (await join(providers, GATE, d.gate, {
-        owner_secret: owner ? (x: any) => [x.privateState, owner] : refuse('owner_secret'),
-        approver_secret: approverSecret ? (x: any) => [x.privateState, approverSecret] : refuse('approver_secret'),
+        owner_scalar: owner ? (x: any) => [x.privateState, ownerScalar(owner, GATE)] : refuse('owner_scalar'),
+        approver_scalar: approverSecret ? (x: any) => [x.privateState, ownerScalar(approverSecret, GATE)] : refuse('approver_scalar'),
         originator_data: wit ? (x: any) => [x.privateState, wit.o] : refuse('originator_data'),
         beneficiary_data: wit ? (x: any) => [x.privateState, wit.b] : refuse('beneficiary_data'),
         transfer_amount: wit ? (x: any) => [x.privateState, wit.amount] : refuse('transfer_amount'),
